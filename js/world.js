@@ -1,0 +1,217 @@
+// The rules of all seven games. The field is 1600 x 900, y points up, 240 ticks a second.
+// Same seed and same presses give the same round, so everything can be saved, rewound and played again.
+export const W = 1600, H = 900, R = 30, BIG = 62, RATE = 240, DT = 1 / RATE, CROWN_TIME = 20, MAX = 8;
+export const LOBBY = -1, CROWN = 0, BOMB = 1, LAVA = 2, RACE = 3, CUT = 4, TURF = 5, GOAL = 6;
+export const NAMES = ["CROWN", "BOMB", "LAVA", "RACE", "CUT", "TURF", "GOAL"];
+export const cutsToWin = n => [3, 3, 3, 4, 5, 6][Math.min(5, n)];
+export const rule = (game, n) => ["Hold the crown for 20 seconds.", "Touch someone to pass it on.", "Don't fall in. Pegs only hold for a moment.", "Go right! Fall off the left and you're out.", `Fly through their ropes. ${cutsToWin(n)} cuts win.`, "Every peg you grab is yours. Most pegs win.", "Big ball, other goal. Three goals win."][game];
+
+const BALL = { x: 0, y: 0, vx: 0, vy: 0, hook: -1, rope: 0, holding: 0, time: 0, lock: 0, blocked: 0, safe: 0, lives: 1, out: -1, points: 0, team: 0, down: 0, seq: 0 };
+const PEG = { x: 0, y: 0, mx: 0, my: 0, ax: 0, ay: 0, period: 1, owner: -1, strength: 1, gone: 0, fall: 0 };
+const REST = { now: 0, seed: 1, hold: 0, acc: 0, slow: 0, time: 0, crown: -1, crownX: 800, crownY: 558, winner: -1, carrier: -1, victim: -1, fuse: 0, fuseLen: 1, wait: 0, boom: 9, boomX: 0, boomY: 0, lava: -999, cam: 0, far: 0, left: 0, cut: 9, cutAX: 0, cutAY: 0, cutBX: 0, cutBY: 0, cutCX: 0, cutCY: 0, ballX: 800, ballY: 640, ballVX: 0, ballVY: 0, score0: 0, score1: 0, open0: 400, open1: 400, pause: 0 };
+const BK = Object.keys(BALL), PK = Object.keys(PEG), RK = Object.keys(REST), SEED = RK.indexOf("seed"), TAU = Math.PI * 2, sqrt = Math.sqrt;
+const clamp = (x, a, b) => x < a ? a : x > b ? b : x;
+
+// x, y, swing x, swing y, seconds
+const MAPS = [
+  [[260, 640], [620, 760], [800, 520], [980, 760], [1340, 640]], [[300, 700], [800, 700], [1300, 700], [550, 440], [1050, 440]],
+  [[800, 600, 520, 0, 7], [800, 780, -520, 0, 9], [200, 520], [1400, 520]], [[800, 640], [420, 640, 0, 170, 5], [1180, 640, 0, -170, 5], [130, 780], [1470, 780]],
+  [[240, 780], [520, 660], [800, 560], [1080, 660], [1360, 780], [800, 800]], [[500, 600, 150, 150, 6], [1100, 600, -150, 150, 6], [800, 790], [120, 640], [1480, 640]]];
+const LOBBY_PEGS = [[190, 640], [400, 400], [1200, 400], [1410, 640], [800, 800]];
+const LAVA_PEGS = [[200, 620], [470, 760], [800, 560], [1130, 760], [1400, 620], [330, 420], [1270, 420], [800, 800], [620, 380], [980, 380]];
+const TURF_PEGS = [[130, 700], [130, 330], [400, 540], [400, 810], [400, 200], [670, 690], [670, 370], [930, 690], [930, 370], [1200, 540], [1200, 810], [1200, 200], [1470, 700], [1470, 330]];
+const GOAL_PEGS = [[260, 700], [560, 560], [800, 800], [1040, 560], [1340, 700]];
+const peg = ([x, y, ax = 0, ay = 0, period = 1]) => ({ ...PEG, x, y, mx: x, my: y, ax, ay, period });
+
+export class World {
+  constructor(game, count, map, seed) {
+    Object.assign(this, REST, { game, map, seed: seed | 0, events: [], quiet: false }); this.balls = Array.from({ length: count }, () => ({ ...BALL }));
+    const places = this.shuffle(this.balls.map((_, i) => W * (i + 0.5) / count)); this.balls.forEach((b, i) => { b.x = places[i]; b.y = 90; b.vy = 820; });
+    const list = game === LOBBY ? LOBBY_PEGS : game === LAVA ? LAVA_PEGS : game === TURF ? TURF_PEGS : game === GOAL ? GOAL_PEGS : MAPS[map % MAPS.length]; this.pegs = game === RACE ? Array.from({ length: 11 }, () => peg([0, 0])) : list.map(peg); this.setup(count);
+  }
+  rnd() { let t = this.seed = this.seed + 0x6D2B79F5 | 0; t = Math.imul(t ^ t >>> 15, t | 1); t ^= t + Math.imul(t ^ t >>> 7, t | 61); return ((t ^ t >>> 14) >>> 0) / 4294967296; }
+  between(a, b) { return a + (b - a) * this.rnd(); }
+  shuffle(l) { for (let i = l.length - 1; i > 0; i--) { const j = Math.floor(this.rnd() * (i + 1)); [l[i], l[j]] = [l[j], l[i]]; } return l; }
+  say(what, power, x, who = -1) { if (!this.quiet) this.events.push({ what, power, x, who }); }
+
+  // ---- saving and loading
+  get size() { return RK.length + this.balls.length * BK.length + this.pegs.length * PK.length; }
+  save(o = new Float64Array(this.size)) { let i = 0; for (const f of RK) o[i++] = this[f]; for (const b of this.balls) for (const f of BK) o[i++] = b[f]; for (const p of this.pegs) for (const f of PK) o[i++] = p[f]; return o; }
+  load(o) { let i = 0; for (const f of RK) this[f] = o[i++]; for (const b of this.balls) for (const f of BK) b[f] = o[i++]; for (const p of this.pegs) for (const f of PK) p[f] = o[i++]; return this; }
+  /** for the wire: half the size, the seed travels in two halves because it needs every bit */
+  pack() { const o = this.save(), f = new Float32Array(o.length + 1); f.set(o); f[SEED] = this.seed >>> 16; f[o.length] = this.seed & 65535; return f; }
+  unpack(f) { const o = Float64Array.from(f.subarray(0, f.length - 1)); o[SEED] = (f[SEED] << 16 | f[f.length - 1]) | 0; return this.load(o); }
+  copy(w) { for (const f of RK) this[f] = w[f]; this.game = w.game; w.balls.forEach((b, i) => Object.assign(this.balls[i] ||= {}, b)); this.balls.length = w.balls.length; w.pegs.forEach((p, i) => Object.assign(this.pegs[i] ||= {}, p)); this.pegs.length = w.pegs.length; return this; }
+
+  // ---- how each game begins
+  setup(n) {
+    switch (this.game) {
+      case LOBBY: this.crownX = this.crownY = -999; break;
+      case BOMB: for (const b of this.balls) b.lives = [0, 1, 3, 2, 2, 1][Math.min(5, n)]; this.newBomb(-1); break;
+      case LAVA: for (const b of this.balls) b.lives = 3; this.lava = -40; break;
+      case RACE: this.far = 250; for (let j = 0; j < this.pegs.length; j++) this.ahead(j); for (const b of this.balls) { b.x = 560; b.y = 90; b.vx = 380; b.vy = 820; } break;
+      case TURF: this.left = 40; break; case CUT: this.left = 60; break;
+      case GOAL: {
+        const order = this.shuffle(this.balls.map((_, i) => i)), half = n >> 1, small = this.rnd() < 0.5 ? 0 : 1; order.forEach((i, q) => this.balls[i].team = q < half ? small : 1 - small);
+        for (const t of [0, 1]) { const l = this.balls.filter(b => b.team === t); l.forEach((b, q) => b.x = (t ? 1000 : 120) + 480 * (q + 0.5) / Math.max(1, l.length)); }
+        if (n % 2) this[small ? "open1" : "open0"] = n === 3 ? 245 : n === 5 ? 275 : 310; this.kickoff();
+      }
+    }
+  }
+  get alive() { const l = []; this.balls.forEach((b, i) => b.out < 0 && l.push(i)); return l; }
+  get speed() { return 130 + this.time * 13 + this.time * this.time * 0.24; }                          // race: gentle at first, impossible after 45 seconds
+  get grip() { return 1.5 * Math.max(0.8, 2.6 - this.time * 0.035); }                                   // lava: how long a peg holds
+  get ghosts() { return this.game === RACE && this.time < 5; }                                          // race: at first everybody flies through everybody
+  opening(t) { const h = Math.min(760, (t ? this.open1 : this.open0) + Math.max(0, this.time - 60) * 6) / 2; return [Math.max(8, 400 - h), Math.min(H - 8, 400 + h)]; }
+  weight(i) { return Math.min(1, this.balls[i].time / CROWN_TIME); }                                    // the crown gets heavier the closer you are
+
+  // ---- one tick of real time, slow motion included
+  tick() {
+    this.now++; this.boom += DT; this.cut += DT; if (this.slow > 0) this.slow--; if (this.hold > 0) { this.hold--; return; }
+    this.acc += this.slow > 0 ? 0.3 : this.winner >= 0 ? 0.35 : 1; if (this.acc >= 1) { this.acc -= 1; this.step(); }
+  }
+  /** the peg a ball would grab right now: close, rather above, rather ahead */
+  nearest(i) {
+    const k = this.balls[i], P = this.pegs, s = sqrt(k.vx * k.vx + k.vy * k.vy); let best = 0, low = 1e18;
+    for (let j = 0; j < P.length; j++) { const n = P[j]; if (n.gone > 0) continue; const dx = n.x - k.x, dy = n.y - k.y, l = Math.max(1, sqrt(dx * dx + dy * dy)), on = s > 1 ? (dx * k.vx + dy * k.vy) / l / Math.max(300, s) : 0, g = l * (dy > 30 ? 1 : 1.9) * (1.12 - 0.22 * on) + (l < 70 ? 400 : 0) + (this.game === RACE && dx < 0 ? 160 : 0); if (g < low) { low = g; best = j; } }
+    return best;
+  }
+  step() {
+    const B = this.balls, P = this.pegs, game = this.game;
+    for (const k of B) if (k.out >= 0 && k.y > -400) { k.vy -= 1500 * DT; k.x += k.vx * DT; k.y += k.vy * DT; }
+    if (this.winner >= 0) return; this.time += DT;
+    for (const q of P) if (q.ax || q.ay) { const w = this.time / q.period * TAU; q.x = q.mx + q.ax * Math.sin(w); q.y = q.my + q.ay * (q.ax === 0 ? Math.sin(w) : Math.cos(w)); }
+    const left = game === RACE ? -1e9 : R, right = this.cam + W - R;
+    for (let i = 0; i < B.length; i++) {
+      const k = B[i]; if (k.out >= 0) continue; if (!k.down) k.blocked = 0; const want = k.down && !k.blocked; k.safe = Math.max(0, k.safe - DT);
+      if (want && !k.holding) { const n = this.nearest(i), q = P[n]; if (q.gone <= 0) { const dx = k.x - q.x, dy = k.y - q.y; k.hook = n; k.rope = Math.max(70, sqrt(dx * dx + dy * dy)); this.say("grab", 1, k.x, i); if (game === TURF && q.owner !== i) { q.owner = i; this.say("paint", 1, k.x, i); } if (game === CUT) k.safe = 0.12; } }
+      else if (!want && k.hook >= 0) { k.hook = -1; k.vx *= 1.06; k.vy *= 1.06; this.say("go", sqrt(k.vx * k.vx + k.vy * k.vy), k.x, i); }
+      k.holding = want && k.hook >= 0 ? 1 : 0; k.vy -= 1500 * DT;
+      if (k.hook >= 0) {      // the rope pulls in a little and pushes along, the crown makes you slower
+        k.rope = Math.max(game === CUT ? 190 : 105, k.rope - (game === CUT ? 50 : 95) * DT); const q = P[k.hook], dx = k.x - q.x, dy = k.y - q.y, l = Math.max(1, sqrt(dx * dx + dy * dy)), ex = dx / l, ey = dy / l, s = k.vx * -ey + k.vy * ex, push = (s >= 0 ? 1 : -1) * (this.crown === i ? 480 - 330 * this.weight(i) : this.carrier === i ? 660 : 560) * DT;
+        k.vx -= ey * push; k.vy += ex * push; if (l > k.rope) { const a = k.vx * ex + k.vy * ey; if (a > 0) { k.vx -= ex * a; k.vy -= ey * a; } const m = l + (k.rope - l) * 0.35; k.x = q.x + ex * m; k.y = q.y + ey * m; }
+      }
+      const l = sqrt(k.vx * k.vx + k.vy * k.vy), m = this.crown === i ? 1240 - 420 * this.weight(i) : this.carrier === i ? 1400 : 1300; let f = l > m ? 1 - (1 - m / l) * 0.08 : 1; f *= 1 - 0.05 * DT; k.vx *= f; k.vy *= f; k.x += k.vx * DT; k.y += k.vy * DT;
+      if (k.x < left) { if (k.vx < -60) this.say("wall", -k.vx, k.x, i); k.x = left; k.vx = Math.abs(k.vx) * 0.86; } else if (k.x > right) { if (k.vx > 60) this.say("wall", k.vx, k.x, i); k.x = right; k.vx = -Math.abs(k.vx) * 0.86; }
+      if (game === LAVA && k.y < this.lava + 8) {      // burnt: one life gone, and up you go
+        k.y = this.lava + 8; k.vy = 1080; if (k.safe === 0) { k.safe = 1.3; k.lives--; this.say("hiss", 1, k.x, i); if (k.lives <= 0) { this.lose(i); continue; } } if (k.hook >= 0) this.drop(i);
+      }
+      if (k.y < R) { if (k.vy < -90) this.say("wall", -k.vy, k.x, i); k.y = R; k.vy = Math.max(520, Math.abs(k.vy) * 0.8); } else if (k.y > H - R) { if (k.vy > 60) this.say("wall", k.vy, k.x, i); k.y = H - R; k.vy = -Math.abs(k.vy) * 0.7; }
+      k.lock = Math.max(0, k.lock - DT);
+    }
+    if (!this.ghosts) this.collide(left, right);
+    if (game === CROWN) {
+      if (this.crown >= 0) { const k = B[this.crown]; k.time += DT; this.crownX = k.x; this.crownY = k.y; if (k.time >= CROWN_TIME) this.win(this.crown); }
+      else { this.crownX = W / 2; this.crownY = H * 0.4 + 14 * Math.sin(this.time * 3); let who = -1, near = R + 28; B.forEach((k, i) => { const l = sqrt((k.x - this.crownX) ** 2 + (k.y - this.crownY) ** 2); if (l < near) { near = l; who = i; } }); if (who >= 0) this.take(who, 0, 0); }
+    } else if (game !== LOBBY) this.rules();
+  }
+  collide(left, right) {
+    const B = this.balls, soft = this.game === RACE && this.time < 5.6 ? 0.06 : 1;
+    for (let i = 0; i < B.length; i++) for (let j = i + 1; j < B.length; j++) {
+      const a = B[i], b = B[j]; if (a.out >= 0 || b.out >= 0) continue; const dx = b.x - a.x, dy = b.y - a.y, l = sqrt(dx * dx + dy * dy); if (l >= 2 * R) continue;
+      const ex = l > 0.01 ? dx / l : 1, ey = l > 0.01 ? dy / l : 0, u = (2 * R - l) / 2 * soft; a.x -= ex * u; a.y -= ey * u; b.x += ex * u; b.y += ey * u;
+      const s = (a.vx - b.vx) * ex + (a.vy - b.vy) * ey; if (s > 0) { a.vx -= ex * s * 0.95; a.vy -= ey * s * 0.95; b.vx += ex * s * 0.95; b.vy += ey * s * 0.95; if (s > 80) this.say("bump", s, a.x, i); }
+      for (const q of [a, b]) { q.x = clamp(q.x, left, right); q.y = clamp(q.y, R, H - R); }
+      const t = this.carrier; if ((t === i || t === j) && B[t].lock === 0) { const n = t === i ? j : i; this.carrier = n; B[n].lock = 0.5; this.say("pass", 1, B[n].x, n); }
+      const c = this.crown; if ((c === i || c === j) && B[c].lock === 0) { const f = c === i ? -1 : 1; this.take(c === i ? j : i, ex * f, ey * f); }
+    }
+  }
+  /** the crown changes heads, the loser gets a shove */
+  take(i, ex, ey) { if (this.crown >= 0) { const a = this.balls[this.crown]; a.vx += ex * 260; a.vy += ey * 260; } this.crown = i; this.balls[i].lock = 0.8; this.slow = 12; this.say("crown", 1, this.balls[i].x, i); }
+
+  // ---- the other six
+  rules() {
+    const B = this.balls, P = this.pegs;
+    switch (this.game) {
+      case BOMB: {
+        if (this.wait > 0) { this.wait -= DT; if (this.wait <= 0) this.newBomb(this.victim); }
+        const t = this.carrier; if (t < 0) break; this.fuse -= DT; if (this.fuse > 0) break; const k = B[t];
+        this.boom = 0; this.boomX = k.x; this.boomY = k.y; this.slow = 29; this.say("boom", 1, k.x, t); this.carrier = -1; this.victim = t; this.wait = 1;
+        for (const i of this.alive) if (i !== t) { const b = B[i], dx = b.x - k.x, dy = b.y - k.y, l = Math.max(60, sqrt(dx * dx + dy * dy)); if (l < 520) { const f = (520 - l) * 2.2 / l; b.vx += dx * f; b.vy += dy * f; this.drop(i); } }
+        k.vx = 0; k.vy = 900; this.drop(t); k.lives--; if (k.lives <= 0) this.lose(t); break;
+      }
+      case LAVA:
+        this.lava = Math.min(590, -40 + this.time * 11 + Math.max(0, this.time - 25) * 4);
+        for (let j = 0; j < P.length; j++) { const p = P[j]; if (p.gone > 0) { p.gone -= DT; p.fall += 1500 * DT; p.y -= p.fall * DT; if (p.gone <= 0) this.newPeg(j); continue; } if (p.y < this.lava + 70) this.snap(j); }
+        for (const i of this.alive) { const h = B[i].hook; if (h >= 0) { P[h].strength -= DT / this.grip; if (P[h].strength <= 0) this.snap(h); } } break;
+      case RACE: {
+        this.cam += this.speed * DT; let v = 0; for (const i of this.alive) v = Math.max(v, B[i].x); this.cam = Math.max(this.cam, v - 1330);
+        for (let j = 0; j < P.length; j++) if (P[j].x < this.cam - 120) { B.forEach((b, i) => b.hook === j && this.drop(i)); this.ahead(j); } for (const i of this.alive) if (B[i].x < this.cam - R) this.lose(i); break;
+      }
+      case CUT: {
+        this.left = Math.max(0, 60 - this.time); if (this.left === 0 && this.lead()) return; const need = cutsToWin(B.length), wide = R + 8 + Math.max(0, this.time - 60);
+        for (let i = 0; i < B.length; i++) { const k = B[i]; if (k.hook < 0 || k.safe !== 0) continue; const a = P[k.hook], dx = k.x - a.x, dy = k.y - a.y, l = sqrt(dx * dx + dy * dy); if (l <= 105) continue; const ex = dx / l, ey = dy / l;
+          for (let j = 0; j < B.length; j++) { if (j === i) continue; const qx = B[j].x - a.x, qy = B[j].y - a.y, u = qx * ex + qy * ey; if (u <= 35 || u >= l - 62 || Math.abs(qx * ey - qy * ex) >= wide) continue;
+            B[j].points++; this.drop(i); Object.assign(this, { cut: 0, cutAX: a.x, cutAY: a.y, cutBX: a.x + ex * u, cutBY: a.y + ey * u, cutCX: k.x, cutCY: k.y, slow: 24 }); this.say("cut", 1, B[j].x, j); this.say("lost", 1, k.x, i); if (B[j].points >= need) this.win(j); break; } } break;
+      }
+      case TURF: this.left = Math.max(0, this.left - DT); for (const b of B) b.points = 0; for (const p of P) if (p.owner >= 0) B[p.owner].points++; if (this.left === 0) this.lead(); break;
+      case GOAL: this.rollBall();
+    }
+  }
+  lead() { let m = -1, who = -1, tie = false; this.balls.forEach((b, i) => { if (b.points > m) { m = b.points; who = i; tie = false; } else if (b.points === m) tie = true; }); if (tie) return false; this.win(who); return true; }
+  win(i) { if (this.winner < 0) { this.winner = i; this.say("win", 1, W / 2, i); } }
+  /** the rope is gone, and the button has to come up before it grabs again */
+  drop(i) { const k = this.balls[i]; if (k.hook >= 0) { k.hook = -1; k.holding = 0; k.blocked = 1; } }
+  lose(i) { const k = this.balls[i]; k.out = this.time; k.hook = -1; this.say("out", 1, k.x, i); const l = this.alive; if (l.length === 1) this.win(l[0]); else if (!l.length) this.win(i); }
+  newBomb(not) { let l = this.alive; if (l.length > 1) l = l.filter(i => i !== not); if (!l.length) return; const t = l[Math.floor(this.rnd() * l.length)]; this.carrier = t; this.balls[t].lock = 0.6; this.fuse = this.fuseLen = this.between(9, 17); this.say("pass", 1, this.balls[t].x, t); }
+  snap(j) { const p = this.pegs[j]; p.gone = 1.3; p.fall = 0; this.say("snap", 1, p.x, j); this.balls.forEach((b, i) => b.hook === j && this.drop(i)); }
+  newPeg(j) { let best = null, far = -1; const low = Math.min(780, Math.max(420, this.lava + 200)); for (let t = 0; t < 14; t++) { const x = this.between(110, 1490), y = this.between(low, 835); let d = 999; this.pegs.forEach((q, i) => { if (i !== j && q.gone <= 0) d = Math.min(d, sqrt((q.x - x) ** 2 + (q.y - y) ** 2)); }); if (d > far) { far = d; best = [x, y]; } } Object.assign(this.pegs[j], peg(best)); }
+  ahead(j) { this.far += this.between(215, 330); Object.assign(this.pegs[j], peg([this.far, this.between(500, 800)])); }
+  kickoff() { this.ballX = W / 2; this.ballY = 640; this.ballVX = this.between(-60, 60); this.ballVY = 260; this.pause = 0.7; }
+  rollBall() {
+    if (this.pause > 0) { this.pause -= DT; return; } this.ballVY -= 820 * DT; let f = 1 - 0.1 * DT; const l = sqrt(this.ballVX ** 2 + this.ballVY ** 2) * f; if (l > 1350) f *= 1350 / l; this.ballVX *= f; this.ballVY *= f; this.ballX += this.ballVX * DT; this.ballY += this.ballVY * DT;
+    this.balls.forEach((k, i) => { const dx = this.ballX - k.x, dy = this.ballY - k.y, l = sqrt(dx * dx + dy * dy); if (l >= BIG + R) return; const ex = l > 0.01 ? dx / l : 0, ey = l > 0.01 ? dy / l : 1, u = BIG + R - l; this.ballX += ex * u * 0.8; this.ballY += ey * u * 0.8; k.x -= ex * u * 0.2; k.y -= ey * u * 0.2;
+      const s = (k.vx - this.ballVX) * ex + (k.vy - this.ballVY) * ey; if (s > 0) { this.ballVX += ex * s * 1.25; this.ballVY += ey * s * 1.25; k.vx -= ex * s * 0.55; k.vy -= ey * s * 0.55; if (s > 90) this.say("kick", s, this.ballX, i); } });
+    if (this.ballY < BIG) { this.ballY = BIG; if (this.ballVY < -200) this.say("wall", -this.ballVY, this.ballX); this.ballVY = Math.max(330, Math.abs(this.ballVY) * 0.78); } else if (this.ballY > H - BIG) { this.ballY = H - BIG; this.ballVY = -Math.abs(this.ballVY) * 0.7; }
+    for (const t of [0, 1]) {
+      const [a, b] = this.opening(t), inside = this.ballY > a + BIG * 0.55 && this.ballY < b - BIG * 0.55, deep = t ? this.ballX - (W - BIG) : BIG - this.ballX; if (deep <= 0) continue;
+      if (!inside) { if (Math.abs(this.ballVX) > 200) this.say("wall", Math.abs(this.ballVX), this.ballX); this.ballX = t ? W - BIG : BIG; this.ballVX = (t ? -1 : 1) * Math.abs(this.ballVX) * 0.82; continue; }
+      if (deep <= BIG * 1.5) continue; const s = t ? ++this.score0 : ++this.score1; this.say("goal", 1, this.ballX, 1 - t); this.slow = 36; this.boom = 0; this.boomX = t ? W : 0; this.boomY = this.ballY; if (s >= 3) this.win(this.balls.findIndex(b => b.team === 1 - t)); else this.kickoff(); return;
+    }
+  }
+
+  // ---- points
+  score(i) { const k = this.balls[i]; switch (this.game) { case CROWN: return this.winner === i ? 1e6 : k.time; case BOMB: case LAVA: case RACE: return k.out < 0 ? 1e6 : k.out; case CUT: case TURF: return this.winner === i ? 1e6 : k.points; case GOAL: return k.team ? this.score1 : this.score0; default: return 0; } }
+  /** one point for everybody you beat */
+  gain(i) { const s = this.score(i) - 1e-6; let n = 0; for (let j = 0; j < this.balls.length; j++) if (this.score(j) < s) n++; return n; }
+
+  /** a rough step for the bots to look ahead, without bumping into each other */
+  rough(press, me) {
+    const dt = 1 / 60, B = this.balls, P = this.pegs;
+    if (this.game === GOAL && this.pause <= 0) { this.ballVY -= 820 * dt; this.ballX += this.ballVX * dt; this.ballY += this.ballVY * dt; const k = B[me], dx = this.ballX - k.x, dy = this.ballY - k.y, l = Math.max(1, sqrt(dx * dx + dy * dy)); if (l < BIG + R) { const ex = dx / l, ey = dy / l, s = (k.vx - this.ballVX) * ex + (k.vy - this.ballVY) * ey; if (s > 0) { this.ballVX += ex * s * 1.25; this.ballVY += ey * s * 1.25; } this.ballX = k.x + ex * (BIG + R); this.ballY = k.y + ey * (BIG + R); } if (this.ballY < BIG) { this.ballY = BIG; this.ballVY = Math.abs(this.ballVY) * 0.78; } for (const t of [0, 1]) { const [a, b] = this.opening(t); if ((t ? this.ballX > W - BIG : this.ballX < BIG) && (this.ballY < a || this.ballY > b)) { this.ballVX *= -0.82; this.ballX = clamp(this.ballX, BIG, W - BIG); } } }
+    const left = this.game === RACE ? -1e9 : R, right = this.cam + W - R + (this.game === RACE ? 900 : 0), grip = this.grip;
+    for (let i = 0; i < B.length; i++) {
+      const k = B[i]; if (k.out >= 0) continue; if (this.game === LAVA && k.hook >= 0) { const p = P[k.hook]; p.strength -= dt / grip; if (p.strength <= 0) { p.gone = 9; k.hook = -1; k.blocked = 1; } } if (!press[i]) k.blocked = 0;
+      if (press[i] && !k.blocked && k.hook < 0) { const n = this.nearest(i), q = P[n]; if (q.gone <= 0) { k.hook = n; k.rope = Math.max(70, sqrt((k.x - q.x) ** 2 + (k.y - q.y) ** 2)); } } else if (!press[i]) k.hook = -1;
+      k.vy -= 1500 * dt; if (k.hook >= 0) { const q = P[k.hook], dx = k.x - q.x, dy = k.y - q.y, l = Math.max(1, sqrt(dx * dx + dy * dy)), ex = dx / l, ey = dy / l, f = (k.vx * -ey + k.vy * ex >= 0 ? 1 : -1) * 500 * dt; k.vx -= ey * f; k.vy += ex * f; if (l > k.rope) { const a = k.vx * ex + k.vy * ey; if (a > 0) { k.vx -= ex * a; k.vy -= ey * a; } k.x = q.x + ex * k.rope; k.y = q.y + ey * k.rope; } }
+      k.x += k.vx * dt; k.y += k.vy * dt; if (k.x < left || k.x > right) { k.vx *= -0.86; k.x = clamp(k.x, left, right); } if (k.y < R) { k.vy = Math.max(520, Math.abs(k.vy) * 0.8); k.y = R; } else if (k.y > H - R) { k.vy *= -0.7; k.y = H - R; }
+    }
+  }
+}
+
+/** A round on the clock. Presses may arrive late: it goes back to the moment of the touch and plays on from there. */
+export class Timeline {
+  constructor(world, t0, hear = () => {}) { Object.assign(this, { w: world, t0, hear, inputs: [], top: world.now, said: [] }); this.ring = Array.from({ length: 128 }, () => new Float64Array(world.size)); this.shift = world.balls.map(() => ({ x: 0, y: 0 })); }
+  tickAt(t) { return Math.floor((t - this.t0) * RATE / 1000); }
+  /** the host never goes back more than a quarter of a second */
+  press(p, seq, tick, down, limit = 60) {
+    const now = this.w.now, last = this.inputs.findLast?.(i => i.p === p); tick = clamp(Math.floor(tick), now - Math.min(limit, 120), now + 12); if (last && last.seq < seq) tick = Math.max(tick, last.tick); if (this.inputs.some(i => i.p === p && i.seq === seq)) return tick;
+    this.inputs.push({ p, seq, tick, down: down ? 1 : 0 }); this.inputs.sort((a, b) => a.tick - b.tick || a.seq - b.seq); if (tick < now) this.again(tick, this.ring[tick & 127]); return tick;
+  }
+  /** what the host says is true: put it into the past and play on from there */
+  correct(tick, f) { const now = this.w.now; if (tick > now) { this.w.unpack(f); this.top = tick; return; } const o = new World(this.w.game, this.w.balls.length, this.w.map, 1).unpack(f).save(); this.again(tick, o); }
+  again(tick, state) {
+    const w = this.w, now = w.now, was = w.balls.map(b => [b.x, b.y]); if (state[0] !== tick) return; w.load(state); this.advance(now);
+    w.balls.forEach((b, i) => { const s = this.shift[i]; s.x += was[i][0] - b.x; s.y += was[i][1] - b.y; if (s.x * s.x + s.y * s.y > 48400) s.x = s.y = 0; });
+  }
+  advance(to) {
+    const w = this.w, I = this.inputs;
+    while (w.now < to) {
+      w.save(this.ring[w.now & 127]); for (const i of I) { if (i.tick > w.now) break; const b = w.balls[i.p]; if (b && i.seq > b.seq) { b.seq = i.seq; b.down = i.down; } } w.tick();
+      if (w.events.length) { for (const e of w.events) { const old = w.now <= this.top; if (old && (w.now < this.top - 60 || this.said.some(s => s.what === e.what && s.who === e.who && Math.abs(s.now - w.now) < 40))) continue; this.said.push({ what: e.what, who: e.who, now: w.now }); this.hear(e, w); } w.events.length = 0; }
+      if (w.now > this.top) this.top = w.now;
+    }
+    if (this.said.length > 40) this.said.splice(0, this.said.length - 40); while (I.length && I[0].tick < w.now - 720) I.shift();
+  }
+  relax(d) { const f = Math.exp(-13 * d); for (const s of this.shift) { s.x *= f; s.y *= f; } }
+}

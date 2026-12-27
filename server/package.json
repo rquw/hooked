@@ -1,0 +1,6 @@
+{
+  "name": "party-rooms",
+  "private": true,
+  "type": "module",
+  "scripts": { "dev": "wrangler dev --port 8787", "test": "node test.mjs ws://127.0.0.1:8787" }
+}

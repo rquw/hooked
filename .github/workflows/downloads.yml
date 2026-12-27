@@ -1,0 +1,62 @@
+# Builds the downloads for Mac and Windows, tries them out and puts them on the release.
+name: Downloads
+on:
+  workflow_dispatch:
+  push:
+    tags: ["v*"]
+permissions:
+  contents: write
+jobs:
+  build:
+    strategy:
+      matrix:
+        include:
+          - { os: macos-latest, what: mac }
+          - { os: windows-latest, what: win }
+    runs-on: ${{ matrix.os }}
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-go@v6
+        with: { go-version: stable, cache-dependency-path: app/go.sum }
+      - uses: actions/setup-node@v5
+        with: { node-version: 24 }
+      - name: Build
+        run: app/build.sh ${{ matrix.what }}
+      - name: Two phones and a host talk to each other through the built app
+        run: |
+          cd app/dist
+          if [ ${{ matrix.what }} = mac ]; then ./*.app/Contents/MacOS/* --server & else ./*.exe --server & fi
+          sleep 4; curl -sf http://127.0.0.1:4747/lan; curl -sf -o /dev/null http://127.0.0.1:4747/js/main.js
+          node ../../server/test.mjs ws://127.0.0.1:4747 lan
+          kill %1 || true
+      - name: The window opens and shows the game
+        if: matrix.what == 'win'
+        shell: pwsh
+        run: |
+          Get-Process | Where-Object { $_.Path -like "*app\dist*" } | Stop-Process -Force
+          $exe = Get-ChildItem app/dist/*.exe | Select-Object -First 1
+          $p = Start-Process $exe.FullName -PassThru
+          Start-Sleep 12
+          $p.Refresh(); "title: $($p.MainWindowTitle)  running: $(-not $p.HasExited)"
+          Add-Type -AssemblyName System.Windows.Forms, System.Drawing
+          $b = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds; $i = New-Object System.Drawing.Bitmap $b.Width, $b.Height
+          [System.Drawing.Graphics]::FromImage($i).CopyFromScreen(0, 0, 0, 0, $i.Size); $i.Save("$pwd/window.png")
+          if ($p.HasExited) { exit 1 }
+          Stop-Process $p
+      - uses: actions/upload-artifact@v5
+        with: { name: "${{ matrix.what }}", path: "app/dist/*.zip" }
+      - uses: actions/upload-artifact@v5
+        if: matrix.what == 'win'
+        with: { name: window, path: window.png }
+  release:
+    needs: build
+    if: startsWith(github.ref, 'refs/tags/')
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v6
+        with: { path: files, merge-multiple: true }
+      - run: ls -l files; gh release create ${{ github.ref_name }} files/*.zip --repo ${{ github.repository }} --title ${{ github.ref_name }} --notes "Mac and Windows." || gh release upload ${{ github.ref_name }} files/*.zip --repo ${{ github.repository }} --clobber
+        env: { GH_TOKEN: "${{ github.token }}" }
