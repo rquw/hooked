@@ -18,7 +18,7 @@ export class Pad {
   say(t) { const l = $(".line", this.root); if (l.textContent !== t) l.textContent = t; }
   mute() { $(".mute", this.root).innerHTML = `<svg viewBox="0 0 24 24"><path d="M3 9h4l6-5v16l-6-5H3z" fill="currentColor"/>${this.sound.off ? '<path d="M16 9l6 6m0-6l-6 6"/>' : '<path d="M16.5 8.5a5 5 0 010 7M19 6a9 9 0 010 12"/>'}</svg>`; }
   async awake() { try { this.lock = await navigator.wakeLock?.request("screen"); } catch {} }
-  closed(why, extra) { if (why === "game" && extra) { location.replace(location.href.replace("/hooked/", `/${extra}/`)); return; } this.dead = true; this.me = null; this.paint(); this.root.classList.add("dead"); this.say(WHY[why] || "The line is gone."); }
+  closed(why, extra) { const other = why === "game" && /^[a-z]{1,20}$/.test(extra) && extra; if (other) location.replace(`https://rquw.github.io/${other}/#${this.room.code}`); this.dead = true; this.me = null; this.paint(); this.root.classList.add("dead"); this.say(other ? `This code is for ${other.toUpperCase()}.` : WHY[why] || "The line is gone."); }
 
   press(down, e, key) {
     if (down === this.down) return; this.down = down; const t = this.room.now(e?.timeStamp), seq = ++this.seq; this.room.send(`d|${seq}|${down ? 1 : 0}|${t.toFixed(1)}`); if (this.tl && this.mine >= 0) this.tl.press(this.mine, seq, this.tl.tickAt(t), down);

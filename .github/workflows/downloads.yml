@@ -52,9 +52,15 @@ jobs:
       - uses: actions/upload-artifact@v5
         if: matrix.what == 'win'
         with: { name: window, path: window.png }
-      - name: Onto the release
-        if: startsWith(github.ref, 'refs/tags/')
-        env: { GH_TOKEN: "${{ github.token }}" }
-        run: |
-          gh release create ${{ github.ref_name }} --title ${{ github.ref_name }} --notes "Mac and Windows." || true
-          gh release upload ${{ github.ref_name }} app/dist/*.zip --clobber
+  release:
+    needs: build
+    if: startsWith(github.ref, 'refs/tags/')
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v5
+        with: { name: mac, path: zips }
+      - uses: actions/download-artifact@v5
+        with: { name: win, path: zips }
+      - name: Both at once, so no link is ever empty
+        env: { GH_TOKEN: "${{ github.token }}", GH_REPO: "${{ github.repository }}" }
+        run: gh release create ${{ github.ref_name }} zips/*.zip --title ${{ github.ref_name }} --notes "Mac and Windows."

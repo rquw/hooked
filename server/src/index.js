@@ -3,7 +3,7 @@
 import { DurableObject } from "cloudflare:workers";
 import { handle, refuse } from "./door.js";
 
-const SEATED = 65535, MAX_PLAYERS = 250, MAX_FROM_PLAYER = 4096, MAX_PER_SECOND = 90, HOST_GONE = 45_000;
+const SEATED = 65535, MAX_PLAYERS = 250, MAX_FROM_PLAYER = 4096, MAX_PER_SECOND = 90, HOST_GONE = 45_000, GAME = /^[a-z]{1,20}$/;
 export default { fetch: handle };
 
 export class Room extends DurableObject {
@@ -11,20 +11,22 @@ export class Room extends DurableObject {
   host() { return this.ctx.getWebSockets("host").find(w => w.readyState === 1); }
   async claim(code, game, key) {
     const r = await this.ctx.storage.get("room"); if (this.host() || (r && Date.now() - r.seen < HOST_GONE)) return false;
-    await this.ctx.storage.put("room", { code, game, key, seen: Date.now(), next: 1, locked: false }); return true;
+    await this.ctx.storage.put("room", { code, game: GAME.test(game) ? game : "", key, seen: Date.now(), next: 1, locked: false }); return true;
   }
   async fetch(req) {
-    const u = new URL(req.url), r = await this.ctx.storage.get("room"), hosting = u.pathname.startsWith("/host");
+    const u = new URL(req.url), game = u.searchParams.get("game") || "", r = await this.ctx.storage.get("room"), hosting = u.pathname.startsWith("/host");
     if (!r) return refuse(4004, "no room");
     if (hosting) {
       if (r.key !== u.searchParams.get("key")) return refuse(4001, "key");
       for (const w of this.ctx.getWebSockets("host")) w.close(4009, "moved");
+      // the same host with the other game: everybody follows, the code stays
+      if (GAME.test(game) && r.game !== game) { r.game = game; r.locked = false; await this.ctx.storage.put("room", r); for (const w of this.ctx.getWebSockets("player")) try { w.close(4010, game); } catch {} }
       const [a, b] = Object.values(new WebSocketPair()); this.ctx.acceptWebSocket(b, ["host"]);
       b.send("room|" + r.code + "|" + r.key); for (const w of this.ctx.getWebSockets("player")) if (w.readyState === 1) { const p = w.deserializeAttachment(); b.send("+|" + p.n + "|" + p.id); }
       return new Response(null, { status: 101, webSocket: a });
     }
     if (!this.host() && Date.now() - r.seen > HOST_GONE) return refuse(4004, "no room");
-    const game = u.searchParams.get("game"); if (game && r.game && game !== r.game) return refuse(4010, r.game);
+    if (game && r.game && game !== r.game) return refuse(4010, r.game);
     if (r.locked || this.ctx.getWebSockets("player").length >= MAX_PLAYERS) return refuse(4003, "full");
     const n = r.next++, id = (u.searchParams.get("id") || "").replace(/[^a-zA-Z0-9]/g, "").slice(0, 24); await this.ctx.storage.put("room", r);
     const [a, b] = Object.values(new WebSocketPair()); this.ctx.acceptWebSocket(b, ["player", "n" + n]); b.serializeAttachment({ n, id }); b.send("in|" + n); this.host()?.send("+|" + n + "|" + id);
