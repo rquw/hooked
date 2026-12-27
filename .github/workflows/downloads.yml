@@ -25,6 +25,7 @@ jobs:
       - uses: actions/setup-node@v5
         with: { node-version: 24 }
       - name: Build
+        env: { VERSION: "${{ github.ref_name }}" }
         run: app/build.sh ${{ matrix.what }}
       - name: Two phones and a host talk to each other through the built app
         run: |
@@ -62,5 +63,5 @@ jobs:
       - uses: actions/download-artifact@v5
         with: { name: win, path: zips }
       - name: Both at once, so no link is ever empty
-        env: { GH_TOKEN: "${{ github.token }}", GH_REPO: "${{ github.repository }}" }
-        run: gh release create ${{ github.ref_name }} zips/*.zip --title ${{ github.ref_name }} --notes "Mac and Windows."
+        env: { GH_TOKEN: "${{ github.token }}", GH_REPO: "${{ github.repository }}", TAG: "${{ github.ref_name }}" }
+        run: gh release create "$TAG" zips/*.zip --title "$TAG" --notes "Mac and Windows."
