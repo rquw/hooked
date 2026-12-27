@@ -18,6 +18,7 @@ var (
 	getRect     = user32.NewProc("GetWindowRect")
 	fromWindow  = user32.NewProc("MonitorFromWindow")
 	monitorInfo = user32.NewProc("GetMonitorInfoW")
+	parameters  = user32.NewProc("SystemParametersInfoW")
 	view        webview2.WebView
 	full        bool
 	oldStyle    uintptr
@@ -26,13 +27,17 @@ var (
 
 type rect struct{ left, top, right, bottom int32 }
 type monitor struct {
-	size          uint32
-	whole, work   rect
-	flags         uint32
+	size        uint32
+	whole, work rect
+	flags       uint32
 }
 
 func window(url, title string) {
-	view = webview2.NewWithOptions(webview2.WebViewOptions{AutoFocus: true, DataPath: filepath.Join(os.Getenv("LOCALAPPDATA"), title), WindowOptions: webview2.WindowOptions{Title: title, Width: 1280, Height: 760, IconId: 1, Center: true}})
+	work := rect{0, 0, 1366, 728}
+	parameters.Call(0x30, 0, uintptr(unsafe.Pointer(&work)), 0) // SPI_GETWORKAREA
+	h := min(int(work.bottom-work.top)*88/100, 1080)
+	w := min(int(work.right-work.left)*88/100, h*17/10)
+	view = webview2.NewWithOptions(webview2.WebViewOptions{AutoFocus: true, DataPath: filepath.Join(os.Getenv("LOCALAPPDATA"), title), WindowOptions: webview2.WindowOptions{Title: title, Width: uint(w), Height: uint(h), IconId: 1, Center: true}})
 	if view != nil {
 		defer view.Destroy()
 		view.Navigate(url)

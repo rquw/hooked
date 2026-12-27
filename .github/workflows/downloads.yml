@@ -9,6 +9,7 @@ permissions:
 jobs:
   build:
     strategy:
+      fail-fast: false
       matrix:
         include:
           - { os: macos-latest, what: mac }
@@ -51,12 +52,9 @@ jobs:
       - uses: actions/upload-artifact@v5
         if: matrix.what == 'win'
         with: { name: window, path: window.png }
-  release:
-    needs: build
-    if: startsWith(github.ref, 'refs/tags/')
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/download-artifact@v6
-        with: { path: files, merge-multiple: true }
-      - run: ls -l files; gh release create ${{ github.ref_name }} files/*.zip --repo ${{ github.repository }} --title ${{ github.ref_name }} --notes "Mac and Windows." || gh release upload ${{ github.ref_name }} files/*.zip --repo ${{ github.repository }} --clobber
+      - name: Onto the release
+        if: startsWith(github.ref, 'refs/tags/')
         env: { GH_TOKEN: "${{ github.token }}" }
+        run: |
+          gh release create ${{ github.ref_name }} --title ${{ github.ref_name }} --notes "Mac and Windows." || true
+          gh release upload ${{ github.ref_name }} app/dist/*.zip --clobber
