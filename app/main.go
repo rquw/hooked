@@ -9,6 +9,7 @@ import (
 	"io/fs"
 	"log"
 	"math/rand/v2"
+	"mime"
 	"net"
 	"net/http"
 	"os"
@@ -23,6 +24,10 @@ const firstPort = 4747
 
 func main() {
 	log.SetFlags(0)
+	// some Windows machines have odd ideas about these
+	for e, t := range map[string]string{".js": "text/javascript; charset=utf-8", ".css": "text/css; charset=utf-8", ".wasm": "application/wasm", ".webmanifest": "application/manifest+json", ".mp4": "video/mp4"} {
+		mime.AddExtensionType(e, t)
+	}
 	var l net.Listener
 	var err error
 	port := firstPort

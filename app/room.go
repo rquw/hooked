@@ -29,14 +29,16 @@ type packet struct {
 	data []byte
 }
 type peer struct {
-	n    int
-	id   string
-	conn *websocket.Conn
-	out  chan packet
-	once sync.Once
+	n     int
+	id    string
+	quiet bool
+	conn  *websocket.Conn
+	out   chan packet
+	once  sync.Once
 }
 
-const maxPlayers = 60
+// seated reaches everybody the host did not call quiet
+const maxPlayers, seated = 60, 65535
 
 var upgrade = websocket.Upgrader{ReadBufferSize: 4096, WriteBufferSize: 16384, CheckOrigin: func(r *http.Request) bool {
 	o := r.Header.Get("origin")
@@ -146,6 +148,11 @@ func (o *room) fromHost(kind int, m []byte) {
 				if q := o.players[k]; q != nil {
 					q.end(4002, "kicked")
 				}
+			case "quiet", "loud":
+				k, _ := strconv.Atoi(string(m[i+1:]))
+				if q := o.players[k]; q != nil {
+					q.quiet = string(m[1:i]) == "quiet"
+				}
 			case "lock":
 				o.locked = string(m[i+1:]) == "1"
 			}
@@ -159,14 +166,16 @@ func (o *room) fromHost(kind int, m []byte) {
 		}
 		n, body = int(binary.BigEndian.Uint16(m)), m[2:]
 	}
-	if n > 0 {
+	if n > 0 && n != seated {
 		if q := o.players[n]; q != nil {
 			q.send(kind, body)
 		}
 		return
 	}
 	for _, q := range o.players {
-		q.send(kind, body)
+		if n != seated || !q.quiet {
+			q.send(kind, body)
+		}
 	}
 }
 

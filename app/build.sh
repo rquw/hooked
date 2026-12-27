@@ -4,7 +4,7 @@
 #   ./build.sh win      only Windows
 set -e
 cd "$(dirname "$0")"; NAME=$(sed -n 's/^const title = "\(.*\)"/\1/p' name.go); OUT=${OUT:-dist}; WHAT=${1:-all}
-rm -rf web; mkdir -p web "$OUT"; for f in index.html style.css icon.svg icon.png app.webmanifest js sounds.pack $(cat extra.txt 2>/dev/null); do cp -R "../$f" web/; done; find web -name .DS_Store -delete
+rm -rf web; mkdir -p web "$OUT"; for f in index.html style.css icon.svg icon.png app.webmanifest js sounds.pack $(cat extra.txt 2>/dev/null); do [ ! -e "../$f" ] || cp -R "../$f" web/; done; find web -name .DS_Store -delete
 if [ "$WHAT" != mac ]; then
   go run github.com/tc-hib/go-winres@v0.3.3 simply --arch amd64 --manifest gui --icon ../icon.png --product-name "$NAME" --file-description "$NAME" --product-version 1.0.0.0 --file-version 1.0.0.0
   GOOS=windows GOARCH=amd64 CGO_ENABLED=0 go build -trimpath -ldflags "-s -w -H windowsgui" -o "$OUT/$NAME.exe" .; rm -f rsrc_windows_*.syso

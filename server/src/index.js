@@ -3,7 +3,7 @@
 import { DurableObject } from "cloudflare:workers";
 import { handle, refuse } from "./door.js";
 
-const MAX_PLAYERS = 250, MAX_FROM_PLAYER = 4096, MAX_PER_SECOND = 90, HOST_GONE = 45_000;
+const SEATED = 65535, MAX_PLAYERS = 250, MAX_FROM_PLAYER = 4096, MAX_PER_SECOND = 90, HOST_GONE = 45_000;
 export default { fetch: handle };
 
 export class Room extends DurableObject {
@@ -30,12 +30,13 @@ export class Room extends DurableObject {
     const [a, b] = Object.values(new WebSocketPair()); this.ctx.acceptWebSocket(b, ["player", "n" + n]); b.serializeAttachment({ n, id }); b.send("in|" + n); this.host()?.send("+|" + n + "|" + id);
     return new Response(null, { status: 101, webSocket: a });
   }
-  // host to players: "n|text" or two bytes n and data, n = 0 reaches everybody. players to host: the same, with their own n in front.
+  // host to players: "n|text" or two bytes n and data, n = 0 reaches everybody, n = 65535 everybody the host did not call quiet.
+  // players to host: the same, with their own n in front.
   async webSocketMessage(w, m) {
     if (this.ctx.getTags(w).includes("host")) {
       const text = typeof m === "string", i = text ? m.indexOf("|") : 2, n = text ? +m.slice(0, i) : new DataView(m).getUint16(0), body = text ? m.slice(i + 1) : m.slice(2);
-      if (text && m[0] === "!") { const [what, x] = m.slice(1).split("|"); if (what === "kick") for (const p of this.ctx.getWebSockets("n" + x)) p.close(4002, "kicked"); if (what === "lock") { const r = await this.ctx.storage.get("room"); r.locked = x === "1"; await this.ctx.storage.put("room", r); } return; }
-      for (const p of this.ctx.getWebSockets(n ? "n" + n : "player")) try { p.send(body); } catch {}
+      if (text && m[0] === "!") { const [what, x] = m.slice(1).split("|"); if (what === "kick") for (const p of this.ctx.getWebSockets("n" + x)) p.close(4002, "kicked"); if (what === "quiet" || what === "loud") for (const p of this.ctx.getWebSockets("n" + x)) p.serializeAttachment({ ...p.deserializeAttachment(), quiet: what === "quiet" }); if (what === "lock") { const r = await this.ctx.storage.get("room"); r.locked = x === "1"; await this.ctx.storage.put("room", r); } return; }
+      for (const p of this.ctx.getWebSockets(n && n !== SEATED ? "n" + n : "player")) try { if (n !== SEATED || !p.deserializeAttachment().quiet) p.send(body); } catch {}
       return;
     }
     const { n } = w.deserializeAttachment(), now = Date.now(), q = this.rate.get(n) || [now, 0]; if (now - q[0] > 1000) { q[0] = now; q[1] = 0; } this.rate.set(n, q);
