@@ -71,6 +71,9 @@ func main() {
 		fmt.Println(url)
 		select {}
 	}
+	if len(os.Args) > 1 && os.Args[1] == "--host" { // straight to the big screen
+		url += "#host"
+	}
 	window(url, title)
 }
 

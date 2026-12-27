@@ -1,10 +1,12 @@
 #import <Cocoa/Cocoa.h>
 #import <WebKit/WebKit.h>
+#import <objc/message.h>
 
 @interface Shell : NSObject <NSApplicationDelegate, WKNavigationDelegate, WKUIDelegate>
 @property NSWindow *window;
 @property WKWebView *web;
 @property NSString *home;
+@property id busy;
 @end
 
 @implementation Shell
@@ -12,6 +14,9 @@
     WKWebViewConfiguration *c = [WKWebViewConfiguration new];
     c.mediaTypesRequiringUserActionForPlayback = WKAudiovisualMediaTypeNone;
     self.web = [[WKWebView alloc] initWithFrame:NSMakeRect(0, 0, 1280, 720) configuration:c];
+    // the game goes on when another window lies on top of it, somebody may be recording this one or playing from somewhere else
+    self.busy = [NSProcessInfo.processInfo beginActivityWithOptions:NSActivityUserInitiatedAllowingIdleSystemSleep reason:@"game"];
+    SEL covered = NSSelectorFromString(@"_setWindowOcclusionDetectionEnabled:"); if ([self.web respondsToSelector:covered]) ((void (*)(id, SEL, BOOL))objc_msgSend)(self.web, covered, NO);
     self.web.navigationDelegate = self; self.web.UIDelegate = self;
     self.window = [[NSWindow alloc] initWithContentRect:NSMakeRect(0, 0, 1280, 720) styleMask:NSWindowStyleMaskTitled | NSWindowStyleMaskClosable | NSWindowStyleMaskMiniaturizable | NSWindowStyleMaskResizable backing:NSBackingStoreBuffered defer:NO];
     self.window.title = NSProcessInfo.processInfo.processName; self.window.contentMinSize = NSMakeSize(640, 360); self.window.collectionBehavior = NSWindowCollectionBehaviorFullScreenPrimary; self.window.contentView = self.web; self.window.releasedWhenClosed = NO;

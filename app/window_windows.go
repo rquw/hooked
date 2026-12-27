@@ -37,6 +37,8 @@ func window(url, title string) {
 	parameters.Call(0x30, 0, uintptr(unsafe.Pointer(&work)), 0) // SPI_GETWORKAREA
 	h := min(int(work.bottom-work.top)*88/100, 1080)
 	w := min(int(work.right-work.left)*88/100, h*17/10)
+	// the game goes on when another window lies on top of it, somebody may be recording this one or playing from somewhere else
+	os.Setenv("WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS", "--disable-features=CalculateNativeWinOcclusion --disable-backgrounding-occluded-windows --disable-renderer-backgrounding")
 	view = webview2.NewWithOptions(webview2.WebViewOptions{AutoFocus: true, DataPath: filepath.Join(os.Getenv("LOCALAPPDATA"), title), WindowOptions: webview2.WindowOptions{Title: title, Width: uint(w), Height: uint(h), IconId: 1, Center: true}})
 	if view != nil {
 		defer view.Destroy()
