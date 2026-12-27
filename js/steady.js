@@ -1,10 +1,11 @@
 // Two things a host needs that a normal page does not.
 
-/** Calls draw whenever the screen wants a picture. When another window covers the game the browser stops asking.
-    Then a clock in the background takes over, so nobody who plays from somewhere else has to wait. */
+/** Calls draw whenever the screen wants a picture. When another window covers the game the browser stops asking,
+    or asks once a second. Then a clock in the background takes over, so nobody who plays from somewhere else has to wait. */
 export function steady(draw, needed = () => false) {
-  let id = 0, last = performance.now(), w = null; const f = t => { id = requestAnimationFrame(f); last = performance.now(); draw(t); }; id = requestAnimationFrame(f);
-  try { const u = URL.createObjectURL(new Blob(["setInterval(() => postMessage(0), 33)"], { type: "text/javascript" })); w = new Worker(u); w.onmessage = () => { if (performance.now() - last > (document.hidden ? 100 : 1000) && needed()) draw(performance.now()); }; } catch {}
+  let id = 0, asked = performance.now(), done = asked, lazy = false, w = null;
+  const f = t => { id = requestAnimationFrame(f); const n = performance.now(); lazy = n - asked > 250; asked = n; draw(t); done = performance.now(); }; id = requestAnimationFrame(f);
+  try { const u = URL.createObjectURL(new Blob(["setInterval(() => postMessage(0), 33)"], { type: "text/javascript" })); w = new Worker(u); w.onmessage = () => { const n = performance.now(); if (n - asked > (document.hidden || lazy ? 60 : 250) && n - done > 20 && needed()) { draw(n); done = performance.now(); } }; } catch {}
   return () => { cancelAnimationFrame(id); w?.terminate(); };
 }
 
