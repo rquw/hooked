@@ -4,7 +4,7 @@ import { Bot } from "./bots.js"; import { View, COLORS } from "./view.js"; impor
 export const PAGE = "rquw.github.io/hooked", $ = (s, r = document) => r.querySelector(s), esc = s => String(s).replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
 const pick = l => l[Math.floor(Math.random() * l.length)], mix = l => { l = [...l]; for (let i = l.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [l[i], l[j]] = [l[j], l[i]]; } return l; };
 const KEYS = { Space: "␣", ArrowLeft: "←", ArrowRight: "→", ArrowUp: "↑", ArrowDown: "↓", Tab: "⇥", Backspace: "⌫", ShiftLeft: "⇧", ShiftRight: "⇧", ControlLeft: "⌃", ControlRight: "⌃", AltLeft: "⌥", AltRight: "⌥" };
-const store = { get(k) { try { return JSON.parse(localStorage.getItem(k)); } catch { return null; } }, set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch {} } }, session = { get(k) { try { return JSON.parse(sessionStorage.getItem(k)); } catch { return null; } }, set(k, v) { try { sessionStorage.setItem(k, JSON.stringify(v)); } catch {} } };
+const store = { get(k) { try { return JSON.parse(localStorage.getItem("party." + k)); } catch { return null; } }, set(k, v) { try { localStorage.setItem("party." + k, JSON.stringify(v)); } catch {} } }, session = { get(k) { try { return JSON.parse(sessionStorage.getItem("party." + k)); } catch { return null; } }, set(k, v) { try { sessionStorage.setItem("party." + k, JSON.stringify(v)); } catch {} } };
 
 export class HostGame {
   constructor(root, sound, app, leave) {

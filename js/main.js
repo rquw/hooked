@@ -1,6 +1,6 @@
 import { World, Timeline, LOBBY, RATE } from "./world.js"; import { Bot } from "./bots.js"; import { View } from "./view.js"; import { Sound } from "./sound.js"; import { words } from "./letters.js"; import { home, clock } from "./rooms.js"; import { HostGame } from "./host.js"; import { Pad } from "./pad.js"; import { DOWNLOADS } from "./downloads.js";
 const $ = (s, r = document) => r.querySelector(s), sound = new Sound(), app = await home(), here = /^(localhost|127\.0\.0\.1|\[::1\])$/.test(location.hostname), guest = app && !here;
-if (app) app.base = `ws://${location.host}`; const store = { get(k) { try { return localStorage.getItem(k); } catch { return null; } }, set(k, v) { try { localStorage.setItem(k, v); } catch {} } }; let now = null;
+if (app) app.base = `ws://${location.host}`; const store = { get(k) { try { return localStorage.getItem("party." + k); } catch { return null; } }, set(k, v) { try { localStorage.setItem("party." + k, v); } catch {} } }; let now = null;
 const show = id => { document.body.dataset.page = id; words($("#" + id)); }, go = h => { if (location.hash.slice(1) === h) route(); else location.hash = h; };
 
 // three balls that play with each other behind the front page

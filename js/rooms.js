@@ -2,7 +2,7 @@
 // Both ends speak the same language whether the server sits on the internet or inside the downloaded app.
 export const SERVER = "wss://party-rooms.pages.dev";
 export const clock = () => performance.timeOrigin + performance.now();
-const store = { get(k) { try { return localStorage.getItem(k); } catch { return null; } }, set(k, v) { try { localStorage.setItem(k, v); } catch {} } };
+const store = { get(k) { try { return localStorage.getItem("party." + k); } catch { return null; } }, set(k, v) { try { localStorage.setItem("party." + k, v); } catch {} } };
 export function whoami() { let id = store.get("id"); if (!/^[a-z0-9]{12,24}$/.test(id || "")) { id = Array.from(crypto.getRandomValues(new Uint8Array(12)), b => (b % 36).toString(36)).join(""); store.set("id", id); } return id; }
 const direct = typeof RTCPeerConnection !== "undefined";
 // Only addresses inside the same network are offered, so a direct line never leaves the house.
