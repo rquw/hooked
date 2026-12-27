@@ -78,7 +78,7 @@ export class HostGame {
   // ---- lobby, rounds, points
   /** keep: somebody came or went, everybody else swings on */
   lobby(keep) {
-    clearTimeout(this.timer); const old = keep && this.phase === "lobby" && this.tl ? new Map(this.playing.map((s, i) => [s, this.tl.w.balls[i]])) : null; this.phase = "lobby"; this.champion = -1; this.options = null; if (!keep) { this.seats = this.seats.filter(s => !s.bot); for (const s of this.seats) s.points = 0; this.bag = []; this.last = null; }
+    clearTimeout(this.timer); $(".start i", this.root).style.animation = "none"; const old = keep && this.phase === "lobby" && this.tl ? new Map(this.playing.map((s, i) => [s, this.tl.w.balls[i]])) : null; this.phase = "lobby"; this.champion = -1; this.options = null; if (!keep) { this.seats = this.seats.filter(s => !s.bot); for (const s of this.seats) s.points = 0; this.bag = []; this.last = null; }
     this.round(LOBBY, 0, w => { if (old) this.seats.forEach((s, i) => { const o = old.get(s); if (o) { Object.assign(w.balls[i], o, { seq: s.seq, down: s.down ? 1 : 0 }); } }); }); if (this.online) this.snapshot(); this.idle();
   }
   round(game, title, prepare) {
