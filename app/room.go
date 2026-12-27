@@ -207,6 +207,8 @@ func (o *room) join(w http.ResponseWriter, r *http.Request) {
 	p.text(fmt.Sprintf("in|%d", p.n))
 	if o.boss != nil {
 		o.boss.text(fmt.Sprintf("+|%d|%s", p.n, id))
+	} else {
+		p.text("away")
 	}
 	o.Unlock()
 	c.SetReadLimit(4096)

@@ -14,7 +14,7 @@ function route() {
   if (h === "join" || /^\d{5}$/.test(h) || guest) { const code = guest ? app.code : /^\d{5}$/.test(h) ? h : ""; if (code && store.get("name") !== null) { enter(code, store.get("name"), base); return; } show("join"); const f = $("#join form"); f.code.value = code; f.code.closest("label").hidden = !!code; f.name.value = store.get("name") || ""; (code ? f.name : f.code).focus(); return; }
   show("home"); demo = front();
 }
-function enter(code, name, base) { show("pad"); now = new Pad($("#pad"), sound, { code, name, base, leave: () => { store.set("last", ""); guest ? location.reload() : go(""); } }); }
+function enter(code, name, base) { show("pad"); now = new Pad($("#pad"), sound, { code, name, base, leave: () => { guest ? location.reload() : go(""); }, retry: why => { guest ? location.reload() : go(why === "none" ? "join" : code); } }); }
 $("#home .host").onclick = () => { sound.start(); go("host"); }; $("#home .join").onclick = () => go("join"); $("#join .back").onclick = () => go("");
 $("#join form").onsubmit = e => { e.preventDefault(); const f = e.target, code = f.code.value.replace(/\D/g, ""); if (code.length !== 5) { f.code.focus(); f.classList.remove("no"); f.offsetWidth; f.classList.add("no"); return; } store.set("name", f.name.value.trim()); sound.start(); if (guest || location.hash.slice(1) === code) route(); else location.hash = code; };
 $("#join form").code.oninput = e => { const v = e.target.value = e.target.value.replace(/\D/g, "").slice(0, 5); if (v.length === 5) $("#join form").name.focus(); };

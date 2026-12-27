@@ -29,7 +29,7 @@ export class Room extends DurableObject {
     if (game && r.game && game !== r.game) return refuse(4010, r.game);
     if (r.locked || this.ctx.getWebSockets("player").length >= MAX_PLAYERS) return refuse(4003, "full");
     const n = r.next++, id = (u.searchParams.get("id") || "").replace(/[^a-zA-Z0-9]/g, "").slice(0, 24); await this.ctx.storage.put("room", r);
-    const [a, b] = Object.values(new WebSocketPair()); this.ctx.acceptWebSocket(b, ["player", "n" + n]); b.serializeAttachment({ n, id }); b.send("in|" + n); this.host()?.send("+|" + n + "|" + id);
+    const [a, b] = Object.values(new WebSocketPair()); this.ctx.acceptWebSocket(b, ["player", "n" + n]); b.serializeAttachment({ n, id }); b.send("in|" + n); const h = this.host(); h ? h.send("+|" + n + "|" + id) : b.send("away");
     return new Response(null, { status: 101, webSocket: a });
   }
   // host to players: "n|text" or two bytes n and data, n = 0 reaches everybody, n = 65535 everybody the host did not call quiet.
