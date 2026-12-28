@@ -1,8 +1,8 @@
 package main
 
 /*
-#cgo CFLAGS: -x objective-c -fobjc-arc -mmacosx-version-min=12.0
-#cgo LDFLAGS: -framework Cocoa -framework WebKit -mmacosx-version-min=12.0
+#cgo CFLAGS: -x objective-c -fobjc-arc -mmacosx-version-min=13.0
+#cgo LDFLAGS: -framework Cocoa -framework WebKit -mmacosx-version-min=13.0
 #include <stdlib.h>
 void openWindow(const char *url, const char *title);
 void toggleFull(void);

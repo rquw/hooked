@@ -34,7 +34,7 @@ Turn on ONLINE and leave the code on screen. Your address stays private, all tra
 
 ## Download
 
-[Mac](https://github.com/rquw/hooked/releases/latest/download/HOOKED-Mac.zip) (macOS 12 or newer) and [Windows](https://github.com/rquw/hooked/releases/latest/download/HOOKED-Windows.zip) (10 or newer). Same game. LOCAL then runs in your wifi only and also works without internet.
+[Mac](https://github.com/rquw/hooked/releases/latest/download/HOOKED-Mac.zip) (macOS 13 or newer) and [Windows](https://github.com/rquw/hooked/releases/latest/download/HOOKED-Windows.zip) (10 or newer). Same game. LOCAL then runs in your wifi only and also works without internet.
 
 The apps are not signed. On a Mac: open it once, then System Settings, Privacy & Security, Open Anyway. On Windows: More info, Run anyway. If your computer asks about incoming connections, allow them, otherwise phones cannot join.
 

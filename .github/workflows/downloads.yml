@@ -12,7 +12,7 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { os: macos-latest, what: mac }
+          - { os: macos-26-intel, what: mac }      # builds for both chips, and there is less of a queue than for the others
           - { os: windows-latest, what: win }
     runs-on: ${{ matrix.os }}
     defaults:
@@ -34,6 +34,11 @@ jobs:
           sleep 4; curl -sf http://127.0.0.1:4747/lan; curl -sf -o /dev/null http://127.0.0.1:4747/js/main.js
           node ../../server/test.mjs ws://127.0.0.1:4747 lan
           kill %1 || true
+      - name: Both kinds of Mac are in there and signed
+        if: matrix.what == 'mac'
+        run: |
+          cd app/dist; lipo -archs *.app/Contents/MacOS/* | grep arm64 | grep x86_64
+          codesign --verify --strict --all-architectures --verbose *.app
       - name: The window opens and shows the game
         if: matrix.what == 'win'
         shell: pwsh
