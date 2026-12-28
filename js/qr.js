@@ -20,3 +20,5 @@ export function qr(text) {
 }
 /** one SVG path, one unit per module */
 export const path = m => m.map((r, y) => r.map((d, x) => d ? `M${x} ${y}h1v1h-1z` : "").join("")).join("");
+/** a link into the clipboard, also where the new way is missing */
+export const copy = t => { const old = () => { const a = document.createElement("textarea"); a.value = t; a.style.cssText = "position:fixed;left:-999px"; document.body.append(a); a.select(); document.execCommand("copy"); a.remove(); }; navigator.clipboard?.writeText ? navigator.clipboard.writeText(t).catch(old) : old(); };

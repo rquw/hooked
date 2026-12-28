@@ -17,7 +17,9 @@ const MAPS = [
   [[260, 640], [620, 760], [800, 520], [980, 760], [1340, 640]], [[300, 700], [800, 700], [1300, 700], [550, 440], [1050, 440]],
   [[800, 600, 520, 0, 7], [800, 780, -520, 0, 9], [200, 520], [1400, 520]], [[800, 640], [420, 640, 0, 170, 5], [1180, 640, 0, -170, 5], [130, 780], [1470, 780]],
   [[240, 780], [520, 660], [800, 560], [1080, 660], [1360, 780], [800, 800]], [[500, 600, 150, 150, 6], [1100, 600, -150, 150, 6], [800, 790], [120, 640], [1480, 640]]];
-const LOBBY_PEGS = [[190, 640], [400, 400], [1200, 400], [1410, 640], [800, 800]];
+const LOBBY_PEGS = [[190, 640], [400, 400], [1200, 400], [1410, 640], [800, 800]], STAGE_PEGS = [[800, 730], [600, 660], [1000, 660], [700, 490], [900, 490]];
+/** on the host's screen the lobby is a tub between the two ways in, the start button is its floor */
+export const STAGE = [454, 1146, 322];
 const LAVA_PEGS = [[200, 620], [470, 760], [800, 560], [1130, 760], [1400, 620], [330, 420], [1270, 420], [800, 800], [620, 380], [980, 380]];
 const TURF_PEGS = [[130, 700], [130, 330], [400, 540], [400, 810], [400, 200], [670, 690], [670, 370], [930, 690], [930, 370], [1200, 540], [1200, 810], [1200, 200], [1470, 700], [1470, 330]];
 const GOAL_PEGS = [[260, 700], [560, 560], [800, 800], [1040, 560], [1340, 700]];
@@ -25,9 +27,9 @@ const peg = ([x, y, ax = 0, ay = 0, period = 1]) => ({ ...PEG, x, y, mx: x, my: 
 
 export class World {
   constructor(game, count, map, seed) {
-    Object.assign(this, REST, { game, map, seed: seed | 0, events: [], quiet: false }); this.balls = Array.from({ length: count }, () => ({ ...BALL }));
+    Object.assign(this, REST, { game, map, seed: seed | 0, events: [], quiet: false, room: game === LOBBY && map ? [STAGE[0] + R, STAGE[1] - R, STAGE[2] + R] : [R, W - R, R] }); this.balls = Array.from({ length: count }, () => ({ ...BALL }));
     const places = this.shuffle(this.balls.map((_, i) => W * (i + 0.5) / count)); this.balls.forEach((b, i) => { b.x = places[i]; b.y = 90; b.vy = 820; });
-    const list = game === LOBBY ? LOBBY_PEGS : game === LAVA ? LAVA_PEGS : game === TURF ? TURF_PEGS : game === GOAL ? GOAL_PEGS : MAPS[map % MAPS.length]; this.pegs = game === RACE ? Array.from({ length: 11 }, () => peg([0, 0])) : list.map(peg); this.setup(count);
+    const list = game === LOBBY ? map ? STAGE_PEGS : LOBBY_PEGS : game === LAVA ? LAVA_PEGS : game === TURF ? TURF_PEGS : game === GOAL ? GOAL_PEGS : MAPS[map % MAPS.length]; this.pegs = game === RACE ? Array.from({ length: 11 }, () => peg([0, 0])) : list.map(peg); this.setup(count);
   }
   rnd() { let t = this.seed = this.seed + 0x6D2B79F5 | 0; t = Math.imul(t ^ t >>> 15, t | 1); t ^= t + Math.imul(t ^ t >>> 7, t | 61); return ((t ^ t >>> 14) >>> 0) / 4294967296; }
   between(a, b) { return a + (b - a) * this.rnd(); }
@@ -41,12 +43,12 @@ export class World {
   /** for the wire: half the size, the seed travels in two halves because it needs every bit */
   pack() { const o = this.save(), f = new Float32Array(o.length + 1); f.set(o); f[SEED] = this.seed >>> 16; f[o.length] = this.seed & 65535; return f; }
   unpack(f) { const o = Float64Array.from(f.subarray(0, f.length - 1)); o[SEED] = (f[SEED] << 16 | f[f.length - 1]) | 0; return this.load(o); }
-  copy(w) { for (const f of RK) this[f] = w[f]; this.game = w.game; w.balls.forEach((b, i) => Object.assign(this.balls[i] ||= {}, b)); this.balls.length = w.balls.length; w.pegs.forEach((p, i) => Object.assign(this.pegs[i] ||= {}, p)); this.pegs.length = w.pegs.length; return this; }
+  copy(w) { for (const f of RK) this[f] = w[f]; this.game = w.game; this.room = w.room; w.balls.forEach((b, i) => Object.assign(this.balls[i] ||= {}, b)); this.balls.length = w.balls.length; w.pegs.forEach((p, i) => Object.assign(this.pegs[i] ||= {}, p)); this.pegs.length = w.pegs.length; return this; }
 
   // ---- how each game begins
   setup(n) {
     switch (this.game) {
-      case LOBBY: this.crownX = this.crownY = -999; break;
+      case LOBBY: this.crownX = this.crownY = -999; if (this.map) this.balls.forEach((b, i) => { b.x = 500 + 600 * (i + 0.5) / n; b.y = this.room[2]; }); break;
       case BOMB: for (const b of this.balls) b.lives = [0, 1, 3, 2, 2, 1][Math.min(5, n)]; this.newBomb(-1); break;
       case LAVA: for (const b of this.balls) b.lives = 3; this.lava = -40; break;
       case RACE: this.far = 250; for (let j = 0; j < this.pegs.length; j++) this.ahead(j); for (const b of this.balls) { b.x = 560; b.y = 90; b.vx = 380; b.vy = 820; } break;
@@ -81,7 +83,7 @@ export class World {
     for (const k of B) if (k.out >= 0 && k.y > -400) { k.vy -= 1500 * DT; k.x += k.vx * DT; k.y += k.vy * DT; }
     if (this.winner >= 0) return; this.time += DT;
     for (const q of P) if (q.ax || q.ay) { const w = this.time / q.period * TAU; q.x = q.mx + q.ax * Math.sin(w); q.y = q.my + q.ay * (q.ax === 0 ? Math.sin(w) : Math.cos(w)); }
-    const left = game === RACE ? -1e9 : R, right = this.cam + W - R;
+    const [wall, end, low] = this.room, left = game === RACE ? -1e9 : wall, right = this.cam + end;
     for (let i = 0; i < B.length; i++) {
       const k = B[i]; if (k.out >= 0) continue; if (!k.down) k.blocked = 0; const want = k.down && !k.blocked; k.safe = Math.max(0, k.safe - DT);
       if (want && !k.holding) { const n = this.nearest(i), q = P[n]; if (q.gone <= 0) { const dx = k.x - q.x, dy = k.y - q.y; k.hook = n; k.rope = Math.max(70, sqrt(dx * dx + dy * dy)); this.say("grab", 1, k.x, i); if (game === TURF && q.owner !== i) { q.owner = i; this.say("paint", 1, k.x, i); } if (game === CUT) k.safe = 0.12; } }
@@ -96,7 +98,7 @@ export class World {
       if (game === LAVA && k.y < this.lava + 8) {      // burnt: one life gone, and up you go
         k.y = this.lava + 8; k.vy = 1080; if (k.safe === 0) { k.safe = 1.3; k.lives--; this.say("hiss", 1, k.x, i); if (k.lives <= 0) { this.lose(i); continue; } } if (k.hook >= 0) this.drop(i);
       }
-      if (k.y < R) { if (k.vy < -90) this.say("wall", -k.vy, k.x, i); k.y = R; k.vy = Math.max(520, Math.abs(k.vy) * 0.8); } else if (k.y > H - R) { if (k.vy > 60) this.say("wall", k.vy, k.x, i); k.y = H - R; k.vy = -Math.abs(k.vy) * 0.7; }
+      if (k.y < low) { if (k.vy < -90) this.say("wall", -k.vy, k.x, i); k.y = low; k.vy = Math.max(520, Math.abs(k.vy) * 0.8); } else if (k.y > H - R) { if (k.vy > 60) this.say("wall", k.vy, k.x, i); k.y = H - R; k.vy = -Math.abs(k.vy) * 0.7; }
       k.lock = Math.max(0, k.lock - DT);
     }
     if (!this.ghosts) this.collide(left, right);
@@ -111,7 +113,7 @@ export class World {
       const a = B[i], b = B[j]; if (a.out >= 0 || b.out >= 0) continue; const dx = b.x - a.x, dy = b.y - a.y, l = sqrt(dx * dx + dy * dy); if (l >= 2 * R) continue;
       const ex = l > 0.01 ? dx / l : 1, ey = l > 0.01 ? dy / l : 0, u = (2 * R - l) / 2 * soft; a.x -= ex * u; a.y -= ey * u; b.x += ex * u; b.y += ey * u;
       const s = (a.vx - b.vx) * ex + (a.vy - b.vy) * ey; if (s > 0) { a.vx -= ex * s * 0.95; a.vy -= ey * s * 0.95; b.vx += ex * s * 0.95; b.vy += ey * s * 0.95; if (s > 80) this.say("bump", s, a.x, i); }
-      for (const q of [a, b]) { q.x = clamp(q.x, left, right); q.y = clamp(q.y, R, H - R); }
+      for (const q of [a, b]) { q.x = clamp(q.x, left, right); q.y = clamp(q.y, this.room[2], H - R); }
       const t = this.carrier; if ((t === i || t === j) && B[t].lock === 0) { const n = t === i ? j : i; this.carrier = n; B[n].lock = 0.5; this.say("pass", 1, B[n].x, n); }
       const c = this.crown; if ((c === i || c === j) && B[c].lock === 0) { const f = c === i ? -1 : 1; this.take(c === i ? j : i, ex * f, ey * f); }
     }
@@ -179,12 +181,12 @@ export class World {
   rough(press, me) {
     const dt = 1 / 60, B = this.balls, P = this.pegs;
     if (this.game === GOAL && this.pause <= 0) { this.ballVY -= 820 * dt; this.ballX += this.ballVX * dt; this.ballY += this.ballVY * dt; const k = B[me], dx = this.ballX - k.x, dy = this.ballY - k.y, l = Math.max(1, sqrt(dx * dx + dy * dy)); if (l < BIG + R) { const ex = dx / l, ey = dy / l, s = (k.vx - this.ballVX) * ex + (k.vy - this.ballVY) * ey; if (s > 0) { this.ballVX += ex * s * 1.25; this.ballVY += ey * s * 1.25; } this.ballX = k.x + ex * (BIG + R); this.ballY = k.y + ey * (BIG + R); } if (this.ballY < BIG) { this.ballY = BIG; this.ballVY = Math.abs(this.ballVY) * 0.78; } for (const t of [0, 1]) { const [a, b] = this.opening(t); if ((t ? this.ballX > W - BIG : this.ballX < BIG) && (this.ballY < a || this.ballY > b)) { this.ballVX *= -0.82; this.ballX = clamp(this.ballX, BIG, W - BIG); } } }
-    const left = this.game === RACE ? -1e9 : R, right = this.cam + W - R + (this.game === RACE ? 900 : 0), grip = this.grip;
+    const [wall, end, low] = this.room, left = this.game === RACE ? -1e9 : wall, right = this.cam + end + (this.game === RACE ? 900 : 0), grip = this.grip;
     for (let i = 0; i < B.length; i++) {
       const k = B[i]; if (k.out >= 0) continue; if (this.game === LAVA && k.hook >= 0) { const p = P[k.hook]; p.strength -= dt / grip; if (p.strength <= 0) { p.gone = 9; k.hook = -1; k.blocked = 1; } } if (!press[i]) k.blocked = 0;
       if (press[i] && !k.blocked && k.hook < 0) { const n = this.nearest(i), q = P[n]; if (q.gone <= 0) { k.hook = n; k.rope = Math.max(70, sqrt((k.x - q.x) ** 2 + (k.y - q.y) ** 2)); } } else if (!press[i]) k.hook = -1;
       k.vy -= 1500 * dt; if (k.hook >= 0) { const q = P[k.hook], dx = k.x - q.x, dy = k.y - q.y, l = Math.max(1, sqrt(dx * dx + dy * dy)), ex = dx / l, ey = dy / l, f = (k.vx * -ey + k.vy * ex >= 0 ? 1 : -1) * 500 * dt; k.vx -= ey * f; k.vy += ex * f; if (l > k.rope) { const a = k.vx * ex + k.vy * ey; if (a > 0) { k.vx -= ex * a; k.vy -= ey * a; } k.x = q.x + ex * k.rope; k.y = q.y + ey * k.rope; } }
-      k.x += k.vx * dt; k.y += k.vy * dt; if (k.x < left || k.x > right) { k.vx *= -0.86; k.x = clamp(k.x, left, right); } if (k.y < R) { k.vy = Math.max(520, Math.abs(k.vy) * 0.8); k.y = R; } else if (k.y > H - R) { k.vy *= -0.7; k.y = H - R; }
+      k.x += k.vx * dt; k.y += k.vy * dt; if (k.x < left || k.x > right) { k.vx *= -0.86; k.x = clamp(k.x, left, right); } if (k.y < low) { k.vy = Math.max(520, Math.abs(k.vy) * 0.8); k.y = low; } else if (k.y > H - R) { k.vy *= -0.7; k.y = H - R; }
     }
   }
 }

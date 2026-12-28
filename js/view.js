@@ -1,10 +1,10 @@
 // Draws a round. Everything is flat colour, thick ink and letters that stretch.
-import { W, H, R, BIG, RATE, DT, LOBBY, CROWN, BOMB, LAVA, RACE, CUT, TURF, GOAL, NAMES } from "./world.js";
+import { W, H, R, BIG, RATE, DT, LOBBY, CROWN, BOMB, LAVA, RACE, CUT, TURF, GOAL, NAMES, STAGE } from "./world.js";
 import { letter, word } from "./letters.js";
-export const COLORS = ["#E8402A", "#2F62F4", "#17A673", "#F08BB4", "#F07F13", "#8C5BD8", "#35B8E0", "#9A6233"], INK = "#14120F", PAPER = "#F2EDE3", GOLD = "#FFCB1F";
+export const COLORS = ["#E8402A", "#2F62F4", "#17A673", "#F08BB4", "#F07F13", "#8C5BD8", "#35B8E0", "#9A6233"], INK = "#14120F", PAPER = "#F2EDE3", GOLD = "#FFCB1F", MOUSE = "mouse";
 const TITLE = [GOLD, INK, COLORS[0], COLORS[1], COLORS[3], COLORS[2], COLORS[5]], TAU = Math.PI * 2, exp = Math.exp, FONT = '"Helvetica Neue", Helvetica, Arial, sans-serif';
 const shape = p => { const s = new Path2D(); p.forEach(([x, y], i) => i ? s.lineTo(x, y) : s.moveTo(x, y)); s.closePath(); return s; }, disc = r => { const p = new Path2D(); p.arc(0, 0, r, 0, TAU); return p; }, star = (n, f) => shape(Array.from({ length: n }, (_, i) => { const a = i * TAU / n, r = f(i); return [Math.cos(a) * r, Math.sin(a) * r]; }));
-const CROWN_SHAPE = shape([[-30, 0], [-36, 40], [-17, 22], [0, 50], [17, 22], [36, 40], [30, 0]]), BALL_SHAPE = disc(R - 3), RING = disc(R - 9), DOT = disc(13), BURST = star(22, i => i % 2 ? 58 : 100 + i * 7 % 5 * 9), SPARK = star(12, i => i % 2 ? 7 : 15), BODY = disc(24), YOU = shape([[-13, 20], [13, 20], [0, 0]]);
+const CROWN_SHAPE = shape([[-30, 0], [-36, 40], [-17, 22], [0, 50], [17, 22], [36, 40], [30, 0]]), BALL_SHAPE = disc(R - 3), RING = disc(R - 9), DOT = disc(13), BURST = star(22, i => i % 2 ? 58 : 100 + i * 7 % 5 * 9), SPARK = star(12, i => i % 2 ? 7 : 15), BODY = disc(24), YOU = shape([[-13, 20], [13, 20], [0, 0]]), MICE = (() => { const p = new Path2D(); p.arc(0, 6, 10, 0, TAU / 2); p.lineTo(-10, -6); p.arc(0, -6, 10, TAU / 2, TAU); p.closePath(); p.moveTo(0, 16); p.lineTo(0, 7); return p; })();
 const BIGBALL = disc(BIG - 3), SEAMS = (() => { const p = new Path2D(), r = BIG - 3; for (let q = 0; q < 3; q++) { const a = q * TAU / 3; p.moveTo(0, 0); p.lineTo(Math.cos(a) * r, Math.sin(a) * r); } p.moveTo(17, 0); p.arc(0, 0, 17, 0, TAU); return p; })(), FUSE = (() => { const p = new Path2D(); p.moveTo(8, 22); p.quadraticCurveTo(10, 44, 30, 44); return p; })();
 const SAW = (() => { const p = new Path2D(); p.moveTo(-60, -30); for (let i = 0; i <= 20; i++) { p.lineTo(10, i * 45); p.lineTo(44, i * 45 + 22.5); } p.lineTo(-60, 945); p.closePath(); return p; })();
 
@@ -30,7 +30,7 @@ export class View {
     this.t += d; this.fit(); const { g, tl, r, t, s } = this; if (!tl) { g.setTransform(1, 0, 0, 1, 0, 0); g.fillStyle = this.back; g.fillRect(0, 0, this.c.width, this.c.height); return; }
     const w = tl.w, P = r.players, n = P.length, lobby = r.game === LOBBY, ended = w.winner >= 0, table = this.table, intro = !lobby && !table && w.hold / RATE > r.title, champ = this.tally(); tl.relax(d); this.shake *= exp(-9 * d);
     const sx = this.calm ? 0 : this.shake * Math.sin(t * 71), sy = this.calm ? 0 : this.shake * Math.cos(t * 83); g.setTransform(1, 0, 0, 1, 0, 0); g.fillStyle = champ >= 0 ? COLORS[P[champ].c] : this.back; g.fillRect(0, 0, this.c.width, this.c.height);
-    g.setTransform(s, 0, 0, -s, this.ox + sx * s, this.oy + H * s - sy * s); g.save(); g.beginPath(); g.rect(-20, -20, W + 40, H + 40); g.clip(); g.lineJoin = g.lineCap = "round"; g.strokeStyle = INK; g.lineWidth = 6;
+    g.setTransform(s, 0, 0, -s, this.ox + sx * s, this.oy + H * s - sy * s); g.save(); g.beginPath(); g.rect(-20, -20, W + 40, H + 40); g.clip(); g.lineJoin = g.lineCap = "round"; g.strokeStyle = INK; g.lineWidth = 6; if (lobby && r.names && w.map) { g.translate(W / 2, 40); g.scale(1.45, 1.45); g.translate(-W / 2, -STAGE[2]); }      // on a phone only the middle, bigger
     this.numbers(d, w, champ, intro); if (intro) { g.fillStyle = TITLE[r.game]; const p = new Path2D(); word(p, NAMES[r.game], 60, 330, W - 120, 400, 0.175); g.fill(p); } else if (!table) this.field(d, w, ahead); else if (champ >= 0) this.champion();
     if (!lobby && !table && !intro && !ended && (r.game === CUT || r.game === TURF)) { g.fillStyle = INK; const l = (W - 68) * (w.hold > 0 ? 1 : w.left / (r.game === TURF ? 40 : 60)); g.fillRect((W - l) / 2, 879, l, 10); } g.restore();
     this.sound?.roll(r.game === CROWN && w.crown >= 0 && !ended ? Math.max(0, w.balls[w.crown].time - 14) / 6 * 0.55 : 0);
@@ -54,6 +54,7 @@ export class View {
   field(d, w, ahead) {
     const { g, r, t, tl } = this, P = r.players, B = w.balls, ended = w.winner >= 0, go = w.hold > 0 || ended ? 0 : DT * Math.min(1.99, w.acc + ahead * (w.slow > 0 ? 0.3 : 1)), at = i => { const k = B[i], h = tl.shift[i]; return [k.x + k.vx * go + h.x, k.y + k.vy * go + h.y]; }, spots = B.map((_, i) => at(i)); g.save();
     if (r.game === GOAL) for (const q of [0, 1]) { const [a, b] = w.opening(q); g.fillStyle = q ? "#FFFFFF" : INK; g.fillRect(q ? W - 26 : -20, a, 46, b - a); g.strokeRect(q ? W - 26 : -20, a, 46, b - a); }
+    if (r.game === LOBBY && w.map) { const [a, b, c] = STAGE; g.beginPath(); g.moveTo(a - 3, c - 3); g.lineTo(b + 3, c - 3); g.stroke(); }
     g.save(); g.translate(-w.cam - (r.game === RACE && go ? w.speed * go : 0), 0);
     // trails
     g.fillStyle = INK; g.globalAlpha = 0.16; B.forEach((k, i) => { const T = this.trail[i]; T.push([t, ...spots[i]]); while (T.length && t - T[0][0] > 0.21) T.shift(); if (T.length < 4 || k.out >= 0 && k.y < -300) return; g.beginPath(); const l = []; for (let j = 1; j < T.length; j++) { const dx = T[j][1] - T[j - 1][1], dy = T[j][2] - T[j - 1][2], m = Math.max(0.01, Math.hypot(dx, dy)), b = 24 * j / T.length, nx = -dy / m * b, ny = dx / m * b; j === 1 ? g.moveTo(T[j][1] + nx, T[j][2] + ny) : g.lineTo(T[j][1] + nx, T[j][2] + ny); l.push([T[j][1] - nx, T[j][2] - ny]); } for (const [x, y] of l.reverse()) g.lineTo(x, y); g.closePath(); g.fill(); }); g.globalAlpha = 1;
@@ -69,7 +70,7 @@ export class View {
     B.forEach((k, i) => {
       if (k.out >= 0 && (k.y < -300 || k.x < w.cam - 90)) return; const [x, y] = spots[i], v = Math.hypot(k.vx, k.vy), e = ended ? 0 : Math.min(0.24, v / 6500), a = Math.atan2(k.vy, k.vx); g.save(); g.translate(x, y); if (r.game === LAVA && k.safe > 0 && !ended && Math.sin(t * 40) > 0) g.globalAlpha = 0.35;
       g.save(); g.rotate(a); g.scale(1 + e, 1 - e * 0.8); g.rotate(-a); g.fillStyle = COLORS[P[i].c]; g.fill(BALL_SHAPE); g.stroke(BALL_SHAPE); if (r.game === GOAL) { g.lineWidth = 9; g.strokeStyle = k.team ? "#FFFFFF" : INK; g.stroke(RING); } g.restore(); g.globalAlpha = 1;
-      const l = P[i].l; if (l) { g.scale(1, -1); g.fillStyle = "#FFFFFF"; g.font = `500 ${l.length > 1 ? 18 : 32}px ${FONT}`; g.fillText(l, 0, l.length > 1 ? 0 : 2); g.scale(1, -1); }
+      const l = P[i].l; if (l === MOUSE) { g.save(); g.lineWidth = 4; g.strokeStyle = "#FFFFFF"; g.stroke(MICE); g.restore(); } else if (l) { g.scale(1, -1); g.fillStyle = "#FFFFFF"; g.font = `500 ${l.length > 1 ? 18 : 32}px ${FONT}`; g.fillText(l, 0, l.length > 1 ? 0 : 2); g.scale(1, -1); }
       if (i === r.me) { g.translate(0, (w.crown === i ? 96 : w.carrier === i ? 118 : 44) + 4 * Math.sin(t * 6)); g.fillStyle = COLORS[P[i].c]; g.lineWidth = 5; g.stroke(YOU); g.fill(YOU); } g.restore();
     });
     if (r.game === CROWN) {      // the crown grows with the time of its owner

@@ -6,7 +6,7 @@ Seven party games, one button. Hold to swing, let go to fly.
 
 ![](preview.png)
 
-One screen is the host. Everybody else plays with a phone, which turns into one big button. Up to eight at once, whoever comes later waits in line and gets the next free seat.
+One screen is the host. Phones join it and turn into one big button. Whoever sits at the screen plays along with any key. Up to eight at once, whoever comes later waits in line and gets the next free seat.
 
 | | |
 |---|---|
@@ -20,15 +20,17 @@ One screen is the host. Everybody else plays with a phone, which turns into one 
 
 ## Join
 
-**LOCAL**: everybody is in the room and looks at the same screen. Scan the code. In the same wifi the phones talk to the screen directly.
+With a phone: scan the code, or open the page and type the five digits.
 
-**ONLINE**: everybody is somewhere else. Go to the page, tap JOIN, type the five digits. Phones show the game too.
+At the screen itself: press any key. Every key is one player, the mouse is one too.
 
-You can also just press keys. Every key is one player.
+**LOCAL**: everybody is in the room and looks at the same screen. In the same wifi the phones talk to the screen directly.
+
+**ONLINE**: everybody is somewhere else and sees the game on their own screen. Copy the link and send it to them.
 
 ## For streams
 
-Turn on ONLINE and leave the code on screen. Your address stays private, all traffic goes through the server. The game goes on when another window covers it. Type in your Twitch channel and the chat votes for the next game with 1, 2 or 3. Click on a player to remove them.
+Turn on ONLINE and leave the code on screen. Your address stays private, all traffic goes through the server. The game goes on when another window covers it. Click on a player to remove them.
 
 ## Download
 
