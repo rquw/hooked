@@ -17,13 +17,16 @@ export class Host {
     w.onclose = e => { if (this.over || w !== this.ws) return; if (e.code === 4001 || e.code === 4004) { this.code = this.key = null; this.opened = false; } if (e.code === 4009) { this.over = true; this.on.lost?.("moved"); return; } this.on.lost?.(); setTimeout(() => this.connect(), Math.min(4000, 300 * 2 ** this.tries++)); };
     clearInterval(this.beat); this.beat = setInterval(() => w.readyState === 1 && w.send("0|."), 20000);
   }
+  /** after a break the server names everybody again, whoever is missing then has left meanwhile */
   text(t) {
     const i = t.indexOf("|"), a = t.slice(0, i), b = t.slice(i + 1);
-    if (a === "room") { const [code, key] = b.split("|"), again = this.opened && this.code === code; this.code = code; this.opened = true; this.key = key; this.tries = 0; if (again) this.on.back?.(code); else { for (const n of [...this.players.keys()]) this.drop(n); this.on.open?.(code); } return; }
-    if (a === "+") { const [n, id] = b.split("|"); this.add(+n, id); return; } if (a === "-") { this.drop(+b); return; }
+    if (a === "room") { const [code, key] = b.split("|"), again = this.opened && this.code === code; this.code = code; this.opened = true; this.key = key; this.tries = 0; if (again) { const l = this.old = new Set(this.players.keys()); setTimeout(() => { if (this.old === l && !this.over) for (const n of l) this.left(n); }, 1500); this.on.back?.(code); } else { for (const n of [...this.players.keys()]) this.drop(n); this.on.open?.(code); } return; }
+    if (a === "+") { const [n, id] = b.split("|"); this.old?.delete(+n); this.add(+n, id); return; } if (a === "-") { this.left(+b); return; }
     this.data(+a, b);
   }
   add(n, id) { if (this.players.has(n)) return; const p = { n, id, seen: new Set(), rtt: 0, line: null, wire: null }; this.players.set(n, p); this.on.join?.(n, id); if (this.p2p && direct) this.offer(p); }
+  /** the server has lost somebody. For them the game goes on as long as the direct line holds, and a second longer, because a phone that comes back starts a new one */
+  left(n) { const p = this.players.get(n); if (p?.wire?.readyState === "open") p.alone = true; else this.drop(n); }
   drop(n) { const p = this.players.get(n); if (!p) return; p.line?.close(); this.players.delete(n); this.on.leave?.(n); }
   data(n, d) {
     const p = this.players.get(n); if (!p) return; if (typeof d !== "string") { this.on.message?.(n, d); return; }
@@ -34,11 +37,12 @@ export class Host {
   }
   send(n, d) { const p = this.players.get(n); if (typeof d === "string") { if (p?.wire?.readyState === "open") { p.wire.send(d); return; } if (this.ws.readyState === 1) this.ws.send(n + "|" + d); return; } const o = new Uint8Array(d.byteLength + 2); new DataView(o.buffer).setUint16(0, n); o.set(new Uint8Array(d.buffer ?? d, d.byteOffset ?? 0, d.byteLength), 2); if (this.ws.readyState === 1) this.ws.send(o); }
   all(d) { this.send(0, d); }
-  kick(n) { if (this.ws.readyState === 1) this.ws.send("!kick|" + n); this.drop(n); }
+  /** twin: not thrown out, the same phone has the game open a second time and hears that first */
+  kick(n, twin) { const out = () => this.ws.readyState === 1 && this.ws.send("!kick|" + n); if (twin && this.ws.readyState === 1) { this.ws.send(n + "|twin"); setTimeout(out, 300); } else out(); this.drop(n); }
   lock(on) { if (this.ws.readyState === 1) this.ws.send("!lock|" + (on ? 1 : 0)); }
   close() { this.over = true; clearInterval(this.beat); for (const p of this.players.values()) p.line?.close(); this.ws.close(); }
   async offer(p) {
-    try { const l = p.line = line(), w = p.wire = l.createDataChannel("t", { ordered: false }); w.onmessage = e => typeof e.data === "string" && this.data(p.n, e.data); w.onclose = () => { if (p.wire === w) p.wire = null; };
+    try { const l = p.line = line(), w = p.wire = l.createDataChannel("t", { ordered: false }); w.onmessage = e => typeof e.data === "string" && this.data(p.n, e.data); const end = () => p.alone && setTimeout(() => this.drop(p.n), 1000); w.onclose = () => { if (p.wire === w) p.wire = null; end(); }; l.onconnectionstatechange = () => l.connectionState !== "connected" && end();
       l.onicecandidate = e => e.candidate && this.relay(p.n, "~c" + JSON.stringify(e.candidate)); await l.setLocalDescription(await l.createOffer()); this.relay(p.n, "~s" + JSON.stringify(l.localDescription)); } catch { p.line = p.wire = null; }
   }
   relay(n, d) { if (this.ws.readyState === 1) this.ws.send(n + "|" + d); }
@@ -66,8 +70,8 @@ export class Player {
   /** the host's clock, right now, or at the time of an input event */
   now(stamp) { return clock() + (this.offset ?? 0) - (stamp ? Math.max(0, Math.min(80, performance.now() - stamp)) : 0); }
   send(d) { if (typeof d !== "string") { if (this.ws.readyState === 1) this.ws.send(d); return; } const m = "#" + this.n + "." + this.seq++ + "|" + d; if (this.direct) this.wire.send(m); if (this.ws.readyState === 1) this.ws.send(m); }
-  /** after the phone slept: is the line still there? */
-  wake() { if (this.over) return; if (this.ws.readyState > 1) return; const t = this.heard; this.ping(); setTimeout(() => { if (!this.over && this.heard === t) this.ws.close(); }, 1800); }
+  /** after the phone slept: is the line still there? If not it takes a new one at once, a browser may wait long for the old one to say goodbye */
+  wake() { if (this.over || this.ws.readyState > 1) return; const t = this.heard, w = this.ws; this.ping(); setTimeout(() => { if (this.over || this.heard !== t || this.ws !== w) return; w.close(); this.on.away?.(); this.connect(); }, 1800); }
   close() { this.over = true; clearInterval(this.beat); this.peer?.close(); this.ws.close(); }
   async signal(d) {
     if (!direct) return; try { const x = JSON.parse(d.slice(1)); if (d[0] === "s") { this.peer?.close(); const l = this.peer = line(); l.ondatachannel = e => { const w = e.channel; w.onmessage = m => this.data(m.data); w.onopen = () => { this.wire = w; this.samples = []; for (let i = 0; i < 5; i++) setTimeout(() => this.ping(), i * 60); }; if (w.readyState === "open") w.onopen(); w.onclose = () => { if (this.wire === w) this.wire = null; }; }; l.onicecandidate = e => e.candidate && this.ws.readyState === 1 && this.ws.send("~c" + JSON.stringify(e.candidate)); await l.setRemoteDescription(x); await l.setLocalDescription(await l.createAnswer()); this.ws.send("~s" + JSON.stringify(l.localDescription)); for (const c of this.early || []) await l.addIceCandidate(c); this.early = null; } else if (this.peer?.remoteDescription) await this.peer.addIceCandidate(x); else (this.early ||= []).push(x); } catch {}
