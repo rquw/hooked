@@ -1,5 +1,5 @@
 // The screen everybody looks at: lobby, rounds, points.
-import { World, Timeline, W, H, RATE, MAX, LOBBY, GOAL, NAMES, rule } from "./world.js";
+import { World, Timeline, W, H, RATE, MAX, LOBBY, VERSION, NAMES, rule } from "./world.js";
 import { Bot } from "./bots.js"; import { View, COLORS, MOUSE } from "./view.js"; import { Host, SERVER, clock } from "./rooms.js"; import { qr, path, copy } from "./qr.js"; import { words, setWord } from "./letters.js"; import { steady, awake } from "./steady.js";
 export const PAGE = "rquw.github.io/hooked", $ = (s, r = document) => r.querySelector(s), esc = s => String(s).replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
 const mix = l => { l = [...l]; for (let i = l.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [l[i], l[j]] = [l[j], l[i]]; } return l; };
@@ -11,7 +11,7 @@ const store = { get(k) { try { return JSON.parse(localStorage.getItem("party." +
 
 export class HostGame {
   constructor(root, sound, app, leave) {
-    Object.assign(this, { root, sound, app, leave, seats: [], line: [], banned: new Set(), phase: "lobby", choice: 0, bag: [], last: null, seen: new Set(), map: 1 + Math.floor(Math.random() * 6), mood: -0.05, rid: 0, at: performance.now(), sent: 0, champion: -1, online: store.get("online") ?? false });
+    Object.assign(this, { root, sound, app, leave, seats: [], line: [], banned: new Set(), fresh: new Set(), phase: "lobby", choice: 0, bag: [], last: null, seen: new Set(), map: 1 + Math.floor(Math.random() * 6), mood: -0.05, rid: 0, at: performance.now(), sent: 0, champion: -1, online: store.get("online") ?? false });
     root.innerHTML = `<canvas class="field"></canvas><div class="sheet"><div class="seats"></div>
       <div class="mode only-lobby" role="radiogroup" aria-label="Where"><button data-m="0" role="radio">LOCAL</button><button data-m="1" role="radio">ONLINE</button></div><p class="where only-lobby"></p>
       <div class="card scan only-lobby"></div><button class="card keys only-lobby" aria-label="Play on this computer"><span class="head" data-word="${touch ? "TAP THE SCREEN" : "PRESS ANY KEY"}"></span><small>You can play here too</small>${touch ? '<div class="glass" aria-hidden="true"><i></i><i></i></div>' : board() + "<small>Every key is one player</small>"}</button>
@@ -47,7 +47,9 @@ export class HostGame {
     if (what === "d" && s) { const [seq, down, t] = rest.split("|").map(Number); this.press(s, !!down, t, seq); } else if (what === "hi") this.admit(n, rest); else if (what === "go" && s) { if (this.phase !== "play") this.start(); }
   }
   admit(n, name) {
-    const id = this.room.players.get(n)?.id || "n" + n; if (this.banned.has(id)) { this.room.kick(n); return; } name = [...name.replace(/[\u0000-\u001f<>|]/g, "").trim()].slice(0, 10).join(""); const old = this.seats.find(s => s.id === id) || this.line.find(s => s.id === id);
+    const id = this.room.players.get(n)?.id || "n" + n; if (this.banned.has(id)) { this.room.kick(n); return; }
+    // a phone that still has the old game open gets the new one, once
+    const [called, version] = name.split("|"); name = called; if (this.online && +version !== VERSION && !this.fresh.has(id)) { this.fresh.add(id); this.room.send(n, `move|https://${PAGE}/index.html#${this.code}`); return; } name = [...name.replace(/[\u0000-\u001f<>|]/g, "").trim()].slice(0, 10).join(""); const old = this.seats.find(s => s.id === id) || this.line.find(s => s.id === id);
     if (old?.n > n) { this.room.kick(n, true); return; }      // of two tabs on the same phone the newer one counts
     if (old) { const was = old.n; old.n = n; if (was && was !== n) this.room.kick(was, true); old.name = name; old.left = 0; old.told = null; } else { const p = { id, n, name, wins: 0, points: 0, down: false, seq: 0 }; if (this.phase !== "play" && this.seats.filter(s => !s.bot).length < MAX) this.sit(p); else this.line.push(p); }
     if (this.online) this.catchUp(n); this.tell(); this.people();
@@ -63,7 +65,7 @@ export class HostGame {
   }
   /** what each phone needs to know, only when it changed */
   tell() {
-    const w = this.tl?.w, table = this.phase === "table", rank = s => 1 + this.seats.filter(x => x.points > s.points).length; for (const p of [...this.seats, ...this.line]) { if (!p.n) continue; const i = this.playing?.indexOf(p) ?? -1, seat = this.seats.includes(p), m = JSON.stringify({ s: seat ? 1 : 0, c: p.c ?? 0, l: p.l || "", p: this.phase, on: this.online ? 1 : 0, o: this.phase === "play" && i >= 0 && w?.balls[i]?.out >= 0 ? 1 : 0, w: p.wins, q: seat ? 0 : this.line.indexOf(p) + 1, r: table && this.champion >= 0 && this.playing[this.champion] === p ? 1 : 0, z: table && seat && i >= 0 ? rank(p) : 0, k: table && this.champion >= 0 ? 1 : 0 }); if (m !== p.told || p.toldTo !== p.n) { p.told = m; p.toldTo = p.n; this.room.send(p.n, "me|" + m); } }
+    const w = this.tl?.w, table = this.phase === "table", rank = s => 1 + this.seats.filter(x => x.points > s.points).length; for (const p of [...this.seats, ...this.line]) { if (!p.n) continue; const i = this.playing?.indexOf(p) ?? -1, seat = this.seats.includes(p), m = JSON.stringify({ s: seat ? 1 : 0, c: p.c ?? 0, l: p.l || "", p: this.phase, on: this.online ? 1 : 0, o: this.phase === "play" && i >= 0 && w?.balls[i]?.out >= 0 ? w.balls[i].back || w.late && w.heart <= 0 ? 2 : 1 : 0, w: p.wins, q: seat ? 0 : this.line.indexOf(p) + 1, r: table && this.champion >= 0 && this.playing[this.champion] === p ? 1 : 0, z: table && seat && i >= 0 ? rank(p) : 0, k: table && this.champion >= 0 ? 1 : 0 }); if (m !== p.told || p.toldTo !== p.n) { p.told = m; p.toldTo = p.n; this.room.send(p.n, "me|" + m); } }
   }
 
   // ---- buttons
@@ -94,7 +96,7 @@ export class HostGame {
     this.playing = [...this.seats]; this.rid = this.rid % 9999 + 1; const seed = Math.floor(Math.random() * 2 ** 32) | 0, w = new World(game, this.playing.length, this.map, seed); this.playing.forEach((s, i) => { w.balls[i].down = s.down ? 1 : 0; w.balls[i].seq = s.seq; }); this.title = title; prepare?.(w); this.seed = seed; this.hold = w.hold; this.tl = new Timeline(w, clock(), e => this.view.hear(e)); this.ended = 0;
     this.view.round(this.tl, this.playing.map(s => ({ c: s.c, l: s.l })), { title }); this.outs = 0; if (this.online) this.room.all(this.roundMessage()); this.tell(); this.people();
   }
-  roundMessage() { const w = this.tl.w; return "R|" + JSON.stringify({ i: this.rid, g: w.game, m: this.map, s: this.seed, h: this.hold, z: this.title, t: this.tl.t0, p: this.playing.map(s => ({ c: s.c, l: s.l, a: s.name || "", d: s.down ? 1 : 0, q: s.seq, u: s.n || 0 })) }); }
+  roundMessage() { const w = this.tl.w; return "R|" + JSON.stringify({ v: VERSION, i: this.rid, g: w.game, m: this.map, s: this.seed, h: this.hold, z: this.title, t: this.tl.t0, p: this.playing.map(s => ({ c: s.c, l: s.l, a: s.name || "", d: s.down ? 1 : 0, q: s.seq, u: s.n || 0 })) }); }
   catchUp(n) { this.room.send(n, this.roundMessage()); if (this.phase === "table") this.room.send(n, "T|" + JSON.stringify(this.result)); this.snapshot(n); }
   snapshot(n = 0) { const f = this.tl.w.pack(), o = new Float32Array(f.length + 1); o[0] = this.rid; o.set(f, 1); this.room.send(n, o); }
   /** by: what the button was pressed with. Nobody there yet? Then whoever pressed it plays */
@@ -105,7 +107,7 @@ export class HostGame {
     this.seats = people; while (this.line.length && this.seats.length < MAX) if (!this.sit(this.line.shift())) break; people = this.seats; if (!people.length) { if (this.phase === "table") this.lobby(); return; }
     const before = this.phase === "table" ? this.last : null; let game = this.choice - 1; if (game < 0) game = this.draw(); this.last = game;
     if (people.length === 1) { const free = COLORS.map((_, i) => i).filter(c => c !== people[0].c); this.seats = [people[0], ...[0, 1].map(i => ({ bot: new Bot(game, this.mood), c: free[i], l: "", name: "", wins: 0, points: people[0].points, down: false, seq: 0 }))]; }
-    this.map++; this.phase = "play"; const title = game === GOAL ? 1.7 : 1, fresh = !this.seen.has(game); this.seen.add(game); this.round(game, title, w => w.hold = Math.round((title + (fresh ? 3.6 : game === before ? 0 : 2)) * RATE)); this.sound.play("start", 0.5); this.idle();
+    this.map++; this.phase = "play"; const title = 1, fresh = !this.seen.has(game); this.seen.add(game); this.round(game, title, w => w.hold = Math.round((title + (fresh ? 3.6 : game === before ? 0 : 2)) * RATE)); this.sound.play("start", 0.5); this.idle();
   }
   /** all of them in turn before one comes back */
   draw() { if (!this.bag.length) { this.bag = mix(NAMES.map((_, i) => i)); if (this.last === null) this.bag = [...this.bag.filter(g => g), 0]; else if (this.bag.at(-1) === this.last) this.bag.reverse(); } return this.bag.pop(); }
@@ -124,8 +126,8 @@ export class HostGame {
   }
   frame(stamp) {
     if (this.over) return; const now = performance.now(), gap = now - this.at; this.at = now; const d = Math.min(0.05, gap / 1000), tl = this.tl, w = tl.w; if (gap > 400) { tl.t0 += gap - 16; if (this.online) this.room.all(`t|${this.rid}|${tl.t0}`); }      // the page was asleep, so nothing happened
-    const exact = (clock() - tl.t0) * RATE / 1000; if (this.phase === "play" && w.hold < 1 && w.winner < 0) this.playing.forEach((s, i) => { if (!s.bot || w.balls[i].out >= 0) return; const down = s.bot.think(w, i, d); if (down !== s.down) this.press(s, down, clock()); }); tl.advance(Math.floor(exact)); this.view.draw(d, exact - Math.floor(exact));
-    if (this.phase === "play") { $(".say", this.root).textContent = w.hold / RATE > this.title ? rule(w.game, this.playing.length) : ""; if (w.winner >= 0) { this.ended ||= now; if (now - this.ended > 1900) this.finish(); } else this.ended = 0; const outs = w.balls.reduce((a, b) => a + (b.out >= 0), 0); if (outs !== this.outs) { this.outs = outs; this.tell(); } }
+    const exact = (clock() - tl.t0) * RATE / 1000; if (this.phase === "play" && w.hold < 1 && w.winner < 0) this.playing.forEach((s, i) => { if (!s.bot) return; const down = s.bot.think(w, i, d); if (down !== s.down) this.press(s, down, clock()); }); tl.advance(Math.floor(exact)); this.view.draw(d, exact - Math.floor(exact));
+    if (this.phase === "play") { $(".say", this.root).textContent = w.hold / RATE > this.title ? rule(w.game, this.playing.length) : w.heart > 0 && w.winner < 0 && !this.hinted ? "Out? Catch the heart and you are back." : ""; if (w.heart > 0) this.hint ||= now; if (this.hint && now - this.hint > 5000) this.hinted = true; if (w.winner >= 0) { this.ended ||= now; if (now - this.ended > 1900) this.finish(); } else this.ended = 0; const outs = w.balls.reduce((a, b) => a + (b.out >= 0), w.late && w.heart <= 0 ? 100 : 0); if (outs !== this.outs) { this.outs = outs; this.tell(); } }
     if (this.online && this.room.players.size && this.phase !== "table" && now - this.sent > 66) { this.sent = now; this.snapshot(); } if (this.phase !== "play") for (const s of this.seats) if (s.left && now - s.left > (this.phase === "lobby" ? 5000 : 20000)) { this.remove(s); break; }
   }
 }

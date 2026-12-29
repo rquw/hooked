@@ -1,6 +1,6 @@
 # HOOKED
 
-Seven party games, one button. Hold to swing, let go to fly.
+Nine party games, one button. Hold to swing, let go to fly.
 
 **[Play it here](https://rquw.github.io/hooked/)**
 
@@ -11,12 +11,18 @@ One screen is the host. Phones join it and turn into one big button. Whoever sit
 | | |
 |---|---|
 | **CROWN** | Hold the crown for 20 seconds. |
-| **BOMB** | Pass it on before it goes off. |
-| **LAVA** | It rises, and the pegs give way. |
-| **RACE** | Keep up or the saw gets you. |
+| **BOMB** | Pass it on before it goes off. The redder, the sooner. |
+| **LAVA** | It rises, and the pegs give way. The redder, the weaker. |
 | **CUT** | Fly through other people's ropes. |
-| **TURF** | Every peg you grab is yours. |
-| **GOAL** | Two teams, one ball. |
+| **GOAL** | One ball, everybody for themselves. Last touch scores. |
+| **COINS** | Collect ten. Ram people and they drop some. |
+| **TAIL** | Everybody drags a tail. Do not touch the others. |
+| **SMASH** | Knock the others off the platform. |
+| **HOLE** | A black hole pulls and grows. Stay out of it. |
+
+The ring in your colour shows which peg you grab next. It is always the closest one.
+
+Out of lives? You fly on as a ghost and get in everybody's way. Catch the heart and you are back in.
 
 ## Join
 
